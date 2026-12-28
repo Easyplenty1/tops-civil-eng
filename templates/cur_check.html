@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic">🔍</span><div><h1>Check against the curriculum</h1>
+    <p>Course Allocation, Time Table and results not yet approved, compared with the curriculum · {{ items|length }} item(s) do not match</p></div></div>
+  <a class="btn ghost small" href="{{ url_for('curriculum') }}">← Curriculum</a>
+</div>
+{% if not items %}<div class="al-empty">🎉 Everything matches the curriculum.</div>{% else %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="row" style="margin-bottom:.6rem"><label class="check" style="margin:0"><input type="checkbox" onclick="document.querySelectorAll('input[name=fix]').forEach(function(c){c.checked=this.checked}.bind(this))"> tick every suggested fix</label>
+    <span class="spacer"></span><button class="btn green">✅ Fix the ticked ones</button></div>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th class="c">Fix</th><th>Where</th><th>Class</th><th>Now</th><th>Problem</th><th>Curriculum says</th><th>Who</th></tr></thead><tbody>
+  {% for i in items %}<tr>
+    <td class="c">{% if i.fix %}<input type="checkbox" name="fix" value="{{ i.kind }}:{{ i.id }}:{{ i.fix.id }}">{% endif %}</td>
+    <td><small>{% if i.kind == 'sheet' %}<a href="{{ url_for('sheet_view', sheet_id=i.id) }}">{{ i.where }}</a>{% else %}{{ i.where }}{% endif %}</small></td>
+    <td><small>{{ i.cls }}</small></td>
+    <td><b>{{ i.code }}</b> {{ i.title }}</td>
+    <td><span class="pill {{ 'RETURNED' if i.problem.startswith('code') else 'DRAFT' }}">{{ i.problem }}</span></td>
+    <td>{% if i.fix %}<b>{{ i.fix.code }}</b> {{ i.fix.title }}{% else %}<small class="muted">no match found — correct it by hand, or add the course to the curriculum</small>{% endif %}</td>
+    <td><small>{{ i.who }}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted" style="font-size:.85rem">Approved results are locked and never changed. A fix copies the curriculum's code and title (and units, for a result).</p>
+</form>{% endif %}
+{% endblock %}

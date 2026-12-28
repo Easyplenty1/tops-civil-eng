@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#b45309,#f59e0b)">📝</span><div><h1>Project Topics</h1>
+    <p>{{ session }} Session · <b>{{ order|length }}</b> of <b>{{ groups|length }}</b> projects have a topic · collated for the Project Coordinator{% if meta.coord_name %} (<b>{{ meta.coord_name }}</b>){% endif %} and the Admin</p></div></div>
+  <form class="al-pick" method="get"><select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==session }}>{{ x }}</option>{% endfor %}</select></form>
+</div>
+<div class="al-tools">
+  <span class="al-exp">Topics list: <a class="fbtn pdf" href="{{ url_for('topics_export', fmt='pdf', session=session) }}">PDF</a>
+    <a class="fbtn word" href="{{ url_for('topics_export', fmt='docx', session=session) }}">Word</a>
+    <a class="fbtn xls" href="{{ url_for('topics_export', fmt='xlsx', session=session) }}">Excel</a></span>
+  <span class="spacer"></span>
+  <a class="al-link" href="{{ url_for('topics_export', fmt='xlsx', session=session, what='bank') }}">🏦 Download topic bank</a>
+  <a class="al-link" href="{{ url_for('projects', session=session) }}">🎓 Project Supervision</a>
+</div>
+<nav class="tabs">
+  <a href="?session={{ session }}&view=received" class="{{ 'on' if view=='received' }}">📥 Received — first come, first served ({{ order|length }})</a>
+  <a href="?session={{ session }}&view=waiting" class="{{ 'on' if view=='waiting' }}">⏳ Awaiting a topic ({{ waiting|length }})</a>
+  <a href="?session={{ session }}&view=bank" class="{{ 'on' if view=='bank' }}">🏦 Topic bank</a>
+</nav>
+<div class="tab-body">
+{% if view == 'received' %}
+  {% if not order %}<div class="al-empty">No topics received yet. Supervisors send them from ⭐ My project students.</div>{% endif %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th class="c">#</th><th>Received</th><th>Project</th><th>Student(s)</th><th>Project Topic</th><th>Supervisor</th><th></th></tr></thead><tbody>
+  {% for g in order %}{% set t = tp[g.id] %}<tr>
+    <td class="c">{{ loop.index }}</td><td><small>{{ t.sent_at|nicedate }}<br>{{ t.sender or '' }}</small></td>
+    <td><span class="gbadge" style="color:#fff">{{ g.programme }} {{ 'Group ' ~ g.no if not g.individual else 'Individual' }}</span></td>
+    <td><small>{% for m in g.matrics %}<b>{{ m }}</b> {{ names.get(m, '') }}<br>{% endfor %}</small></td>
+    <td><form method="post" action="{{ url_for('topic_send') }}" class="topic-inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="group_id" value="{{ g.id }}">
+      <input type="hidden" name="back" value="{{ url_for('topics_page', session=session) }}">
+      <textarea name="topic" rows="2">{{ t.topic }}</textarea>
+      <div class="row" style="gap:.3rem"><button class="pbtn" style="--c:#1B6B3A;padding:.3rem .6rem">Save</button>
+        <label class="muted" style="font-size:.75rem;margin:0" title="Accept even if it looks like another topic"><input type="checkbox" name="override" style="width:auto"> accept anyway</label>
+        <button class="pbtn ghost" style="--c:#b42318;padding:.3rem .6rem" name="action" value="remove" onclick="return confirm('Remove this topic? The supervisor will need to send another.')">Remove</button></div></form></td>
+    <td>{{ g.supervisors|join(' & ') }}</td><td></td></tr>{% endfor %}
+  </tbody></table></div>
+{% elif view == 'waiting' %}
+  {% if not waiting %}<div class="al-empty">🎉 Every project has a topic.</div>{% endif %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Supervisor</th><th>Project</th><th>Student(s)</th></tr></thead><tbody>
+  {% for g in waiting|sort(attribute='supervisors') %}<tr><td><b>{{ g.supervisors|join(' & ') or '—' }}</b></td>
+    <td><span class="gbadge" style="color:#fff">{{ g.programme }} {{ 'Group ' ~ g.no if not g.individual else 'Individual' }}</span></td>
+    <td><small>{% for m in g.matrics %}{{ m }} {{ names.get(m, '') }}{{ '; ' if not loop.last }}{% endfor %}</small></td></tr>{% endfor %}
+  </tbody></table></div>
+{% else %}
+  <div class="grid g2" style="margin-bottom:1rem">
+    <form method="get" class="cmd cmd-tools"><header><span class="cmd-ic">🔎</span><div><h3>Search the topic bank</h3><p>every topic sent in the app, plus old topics uploaded</p></div></header>
+      <input type="hidden" name="session" value="{{ session }}"><input type="hidden" name="view" value="bank">
+      <div class="pick-row"><input class="cinput" name="q" value="{{ q }}" placeholder="e.g. rice husk ash concrete"><button class="pbtn" style="--c:#0f766e">Search</button></div></form>
+    <form method="post" action="{{ url_for('topic_bank_upload') }}" enctype="multipart/form-data" class="cmd cmd-export">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="current" value="{{ session }}">
+      <header><span class="cmd-ic">📤</span><div><h3>Add old topics</h3><p>topics from past years, so the three-year rule checks them too</p></div></header>
+      <div class="pick-row"><input class="csel" name="session" placeholder="Their session, e.g. 2023/2024" required><input type="file" name="file" accept=".docx,.xlsx,.csv,.pdf"></div>
+      <textarea name="text" rows="2" class="cinput" style="margin-top:.4rem" placeholder="…or paste topics, one per line"></textarea>
+      <button class="pbtn" style="--c:#1B6B3A;margin-top:.4rem">Add to bank</button></form>
+  </div>
+  <form method="post" action="{{ url_for('topic_bank_save') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="current" value="{{ session }}"><input type="hidden" name="q" value="{{ q }}">
+  <div class="table-wrap"><table class="al-t tb-t"><thead><tr><th>Session</th><th>Project Topic</th><th>Programme</th><th>Source</th><th>Free again from</th><th class="c">Delete</th></tr></thead><tbody>
+  {% for r in bank %}{% set y = r.session[:4]|int %}<tr>
+    {% if r.kind == 'upload' %}
+    <td><input name="s_{{ r.id }}" value="{{ r.session }}" style="width:6.6rem"></td>
+    <td><textarea name="t_{{ r.id }}" rows="1">{{ r.topic }}</textarea></td>
+    <td><select name="p_{{ r.id }}" style="width:auto"><option value="">—</option>{% for x in ('ND','HND') %}<option {{ 'selected' if r.programme==x }}>{{ x }}</option>{% endfor %}</select></td>
+    <td><small>uploaded</small></td><td><small>{{ y + 3 }}/{{ y + 4 }}</small></td>
+    <td class="c"><input type="checkbox" name="del_{{ r.id }}"></td>
+    {% else %}
+    <td>{{ r.session }}</td><td>{{ r.topic }}</td><td>{{ r.programme or '—' }}</td><td><small>sent in the app</small></td>
+    <td><small>{{ y + 3 }}/{{ y + 4 }}</small></td>
+    <td class="c"><a class="muted" style="font-size:.78rem" href="{{ url_for('topics_page', session=r.session) }}" title="edit or remove it in Received of {{ r.session }}">✎ in Received</a></td>
+    {% endif %}</tr>{% else %}<tr><td colspan="6" class="muted c">Nothing in the topic bank{{ ' for “' ~ q ~ '”' if q }}.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if bank|selectattr('kind','equalto','upload')|list %}<div class="al-save"><button class="btn green" onclick="var n=this.form.querySelectorAll('input[name^=del_]:checked').length;return !n||confirm('Remove '+n+' topic(s) from the bank?')">💾 Save topic bank</button><span class="muted">Change a topic, its session or programme, or tick Delete to remove it.</span></div>{% endif %}
+  </form>
+{% endif %}
+</div>
+{% endblock %}

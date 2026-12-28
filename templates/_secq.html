@@ -1,0 +1,8 @@
+{# security question fields (register + My Account) #}
+<div class="field"><label>Security question <small class="muted">(used if you forget your password)</small></label>
+  <select name="sec_q" onchange="this.form.querySelector('.sec-own').style.display=this.value==='__own__'?'':'none'" required>
+    <option value="">Choose a question</option>
+    {% for qq in SEC_QUESTIONS %}<option {{ 'selected' if cur_q == qq }}>{{ qq }}</option>{% endfor %}
+    <option value="__own__" {{ 'selected' if cur_q and cur_q not in SEC_QUESTIONS }}>✍ My own question…</option></select></div>
+<div class="field sec-own" style="{{ '' if cur_q and cur_q not in SEC_QUESTIONS else 'display:none' }}"><label>Type your own question</label><input name="sec_q_own" value="{{ cur_q if cur_q and cur_q not in SEC_QUESTIONS else '' }}" maxlength="160"></div>
+<div class="field"><label>Answer <small class="muted">(capitals and spaces do not matter)</small></label>{% set fx = range(100000, 999999)|random %}<input type="hidden" name="sec_fx" value="{{ fx }}"><input type="text" name="sec_a_{{ fx }}" value="" autocomplete="off" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" {{ 'required' if req_a }} placeholder="{{ '•••••• (leave empty to keep your answer to the SAME question)' if not req_a else '' }}"></div>

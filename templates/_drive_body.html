@@ -1,0 +1,27 @@
+{% if not on %}
+<div class="card"><p style="margin:0">☁ Google Drive works on the <b>online</b> app. On this PC your work is kept on the PC and in its backups as before.</p></div>
+{% elif not row or not row.refresh_token %}
+<div class="card" style="border-left:5px solid #1d7a46">
+  <h2 style="margin-top:0">Link your own Gmail</h2>
+  <p>Your work is saved in a folder called <b>TOPS Civil Engineering</b> in <b>your own Google Drive</b>. The app can only see the files it makes there, nothing else in your Drive.</p>
+  <a class="btn green" href="{{ url_for('drive_link') }}">🔗 Link my Google Drive</a>
+</div>
+{% else %}
+<div class="card" style="border-left:5px solid #1d7a46">
+  <p style="margin-top:0">✔ Linked: <b>{{ row.email }}</b>{% if folder %} · <a href="{{ folder }}" target="_blank" rel="noopener">Open my folder in Google Drive</a>{% endif %}</p>
+  <p class="small muted" style="margin:.2rem 0">Last backup: <b>{{ row.last_backup or 'not yet' }}</b>{% if row.last_auto %} · Last saved by itself: <b>{{ row.last_auto }}</b> ({{ row.note }}){% endif %}</p>
+  {% if err %}<p class="flash error small">⚠ {{ err }}</p>{% endif %}
+  <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.6rem">
+    <form method="post" action="{{ url_for('drive_backup') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn green">☁ Back up now</button></form>
+    <form method="post" action="{{ url_for('drive_unlink') }}" onsubmit="return confirm('Unlink your Google Drive? What is already there stays there.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Unlink</button></form>
+  </div>
+  {{ intro|default('') }}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Backups in your Google Drive ({{ files|length }})</h2>
+  {% if files %}<div class="table-wrap"><table><thead><tr><th>File</th><th>When</th><th></th></tr></thead><tbody>
+  {% for f in files %}<tr><td>{{ f.name }}</td><td>{{ (f.modifiedTime or '')[:16]|replace('T', ' ') }}</td>
+    <td><form method="post" action="{{ url_for('drive_restore') }}" onsubmit="return confirm('Restore from this backup? Only what is missing is put back; nothing is deleted.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="file" value="{{ f.id }}"><button class="btn small">↩ Restore</button></form></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">No backup yet. Press Back up now.</p>{% endif %}
+</div>
+{% endif %}

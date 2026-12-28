@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>☁ My Google Drive</h1>
+{% set intro %}<ul class="small muted" style="padding-left:1.1rem;margin:.6rem 0 0">
+  <li><b>Backups:</b> your result sheets, made by you (Back up now) and once a day by itself.</li>
+  <li><b>Attendance:</b> every attendance record when you close it (PDF, Word and Excel).</li>
+  <li><b>Tests:</b> the scores of every class test when it ends (PDF, Word and Excel).</li>
+  <li><b>Results sent:</b> every result sheet when you send it to the HOD (PDF, Word and Excel).</li></ul>{% endset %}
+{% include "_drive_body.html" %}
+{% if cloud is not none %}
+<div class="card" style="border-left:5px solid #b8860b">
+  <h2 style="margin-top:0">🌐 The online app (only you see this)</h2>
+  {% if online and cloud.on %}
+  <p style="margin-top:0">Address: <b>{{ url }}</b></p>
+  <p>The department's data is kept <b>only</b> in your Google Drive{% if cloud.link %} (<a href="{{ cloud.link }}" target="_blank" rel="noopener">Server data</a>){% endif %}: {{ cloud.files }} file(s). It is saved there within about 20 seconds of every change, and a full dated copy is made every day in “Daily backups” (14 kept).</p>
+  <p class="small">Last saved: <b>{{ cloud.pushed_at or 'not yet' }}</b>{% if cloud.waiting %} · {{ cloud.waiting }} change(s) waiting{% endif %}{% if cloud.daily %} · Daily copy: {{ cloud.daily }}{% endif %}</p>
+  {% if cloud.error %}<p class="flash error small">⚠ {{ cloud.error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('cloud_save_now') }}" style="margin-bottom:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">💾 Save to Google Drive now</button></form>
+  <h3>Bring the department from the PC</h3>
+  <p class="small">On the PC, open this same page and press <b>Download the whole department</b>. Then choose that file here. Everything comes across: accounts, results, students, signatures, materials and settings.</p>
+  <form method="post" action="{{ url_for('cloud_import') }}" enctype="multipart/form-data" onsubmit="return confirm('Put the department from the PC into the online app? What is online now is kept in a copy first.')"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="file" accept=".zip" required> <button class="btn green">⬆ Bring it online</button></form>
+  {% endif %}
+  <p class="small" style="margin-bottom:0"><a class="btn small ghost" href="{{ url_for('cloud_department_zip') }}">⬇ Download the whole department</a> One file with every account, result and file, to move to the online app (or back to the PC).</p>
+</div>
+{% endif %}
+{% endblock %}

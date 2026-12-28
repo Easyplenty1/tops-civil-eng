@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+{% set base = {'prog': q.prog, 'mode': q.mode, 'entry': q.entry} %}
+{% set cls_col = {'UPPER CREDIT': 'up', 'LOWER CREDIT': 'lo', 'PASS': 'pa', 'RERUNNER': 'rr', 'BELOW PASS': 'rr', 'WITHDRAWN': 'wd', 'CARRY-OVER': 'co'} %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#1B6B3A)">📚</span><div><h1>Reports</h1>
+    <p>from approved results only — Grand Result, Honours List, Senate Report, Transcript, Carry-over Register</p></div></div>
+  <a class="btn ghost small" href="{{ url_for('detail_sheet') }}">📜 Detail Result Sheet</a>
+</div>
+<nav class="tabs">
+  {% for v, lab in (('grand','🎓 Grand Result'), ('honours','🏅 Honours List'), ('senate','🏛 Senate Report'), ('transcript','📄 Transcript'), ('register','🧾 Carry-over Register & Finalise')) %}
+  <a href="?view={{ v }}&prog={{ q.prog }}&mode={{ q.mode }}&entry={{ q.entry }}&session={{ q.session }}&semester={{ q.semester }}&level={{ q.level }}" class="{{ 'on' if q.view==v }}">{{ lab }}</a>{% endfor %}
+</nav>
+<div class="tab-body">
+{% if q.view in ('grand','honours','senate') %}
+  <form method="get" class="ds-pick card"><input type="hidden" name="view" value="{{ q.view }}">
+    <div class="field"><label>Programme</label><div class="seg3">{% for x in ('ND','HND') %}<label><input type="radio" name="prog" value="{{ x }}" {{ 'checked' if q.prog==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+    <div class="field"><label>Mode</label><div class="seg3">{% for x in ('Full Time','Part Time') %}<label><input type="radio" name="mode" value="{{ x }}" {{ 'checked' if q.mode==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+    <div class="field"><label>Set (year of entry)</label><select name="entry">{% for x in sets %}<option value="{{ x }}" {{ 'selected' if x==q.entry }}>{{ x[:4] }} set ({{ x }})</option>{% endfor %}</select></div>
+    <button class="btn green">Show</button></form>
+  {% if g %}
+  <div class="ds-block ok">
+    <div class="row" style="gap:.6rem;align-items:center"><h3 style="margin:0">{{ g.prog }} {{ g.mode }} — {{ g.entry[:4] }} set · {{ g.students|length }} student(s)</h3><span class="spacer"></span>
+      {% if g.students %}<span class="al-exp">Download {{ {'grand':'Grand Result','honours':'Honours List','senate':'Senate Report'}[q.view] }}:
+        {% for f, c, l in (('pdf','pdf','PDF'), ('docx','word','Word'), ('xlsx','xls','Excel')) %}<a class="fbtn {{ c }}" href="{{ url_for('reports_export', fmt=f, kind=q.view, **base) }}">{{ l }}</a>{% endfor %}</span>{% endif %}</div>
+    <div class="sem-chips">{% for se in g.sems %}<span class="{{ 'ok' if se.ready else ('part' if se.n else 'none') }}">{{ se.level }} {{ se.semester[:3] }} {{ se.session }} — {% if se.ready %}✓ complete{% elif se.n %}{{ se.remaining }} course(s) pending{% else %}no results yet{% endif %}</span>{% endfor %}</div>
+    <p class="muted" style="margin:.4rem 0 0;font-size:.85rem">Graduation requirement: Core {{ g.grad.C }} · GNS {{ g.grad.G }} · Electives {{ g.grad.E }} units.</p>
+  </div>
+  {% if editor %}<details class="card ds-rules"><summary>🎓 Graduation requirements — edit</summary>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in base.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="view" value="{{ q.view }}">
+      <table class="al-t" style="max-width:680px"><thead><tr><th>Units needed to graduate</th><th>Core</th><th>GNS</th><th>Electives</th></tr></thead><tbody>
+      {% for p in ('ND','HND') %}{% set gg = grads[p] %}<tr><td><b>{{ p }}</b> <small class="muted">curriculum adds up to {{ gg[1].C }} / {{ gg[1].G }} / {{ gg[1].E }} — type your figures, or leave empty to use the curriculum</small></td>
+        {% for k in ('C','G','E') %}<td><input name="g_{{ p }}_{{ k }}" value="{{ gg[2][k] }}" placeholder="{{ gg[1][k] }}" style="width:4.5rem"></td>{% endfor %}</tr>{% endfor %}
+      </tbody></table>
+      <button class="pbtn" style="--c:#1B6B3A" name="action" value="grad">Save</button></form></details>{% endif %}
+  {% set ns = namespace() %}
+  <div class="alc-grid" style="margin-bottom:1rem">{% for c in ('UPPER CREDIT','LOWER CREDIT','PASS','RERUNNER','CARRY-OVER','BELOW PASS','WITHDRAWN') %}{% set n = g.students|selectattr('cls','equalto',c)|list|length %}{% if n %}<div class="alc-stat cls-{{ cls_col[c] }}"><b>{{ n }}</b><small>{{ c.title() }}</small></div>{% endif %}{% endfor %}</div>
+  {% if q.view == 'honours' %}
+    {% for c in ('UPPER CREDIT','LOWER CREDIT','PASS','RERUNNER','CARRY-OVER','BELOW PASS','WITHDRAWN') %}{% set lst = g.students|selectattr('cls','equalto',c)|sort(attribute='cum.2', reverse=True)|list %}{% if lst %}
+    <div class="al-block"><div class="al-bar cls-bar-{{ cls_col[c] }}"><b>{{ c }}</b><span>{{ lst|length }} student(s)</span></div>
+      <div class="table-wrap"><table class="al-t"><thead><tr><th>#</th><th>Matric</th><th>Name</th><th class="c">CGPA</th><th>Note</th></tr></thead><tbody>
+      {% for s in lst %}<tr><td>{{ loop.index }}</td><td><b>{{ s.matric }}</b></td><td>{{ s.name }}</td><td class="c"><b>{{ '%.2f'|format(s.cum[2]) }}</b></td><td><small>{{ s.codes|join(';') or ('Eligible to graduate' if s.eligible else ('Short: ' ~ s.short|join(', ') if s.short else '')) }}</small></td></tr>{% endfor %}
+      </tbody></table></div></div>{% endif %}{% endfor %}
+  {% elif q.view == 'senate' %}
+    <div class="al-block" style="padding:.8rem 1rem"><p style="margin:0">The Senate / Academic Board report brings together: students, no carry-over / with carry-overs / withdrawn, the classification spread, each semester's pass, fail, warned and average GPA, and the courses with the most failures. Download it above.</p></div>
+  {% else %}
+  <div class="table-wrap ds-prev"><table><thead><tr><th rowspan="2">#</th><th rowspan="2">Matric / Name</th>{% for se in g.sems %}<th colspan="3" class="c">{{ se.level }} {{ se.semester[:3] }}<br><small>{{ se.session }}</small></th>{% endfor %}<th colspan="3" class="c">Cumulative</th><th rowspan="2">Carry-overs</th><th rowspan="2">Class</th><th rowspan="2">Graduation</th></tr>
+    <tr>{% for _ in range(5) %}<th>TNU</th><th>TCP</th><th>GPA</th>{% endfor %}</tr></thead><tbody>
+    {% for s in g.students %}<tr><td>{{ loop.index }}</td><td><b>{{ s.matric }}</b><br><small>{{ s.name }}</small></td>
+      {% for k in range(4) %}{% set p = s.per.get(k) %}{% if p %}<td class="c">{{ p.pres[0] }}</td><td class="c">{{ '%.1f'|format(p.pres[1] + 0.0000001) }}</td><td class="c">{{ '%.2f'|format(p.pres[2]) }}</td>{% else %}<td></td><td></td><td></td>{% endif %}{% endfor %}
+      <td class="c">{{ s.cum[0] }}</td><td class="c">{{ '%.1f'|format(s.cum[1] + 0.0000001) }}</td><td class="c"><b>{{ '%.2f'|format(s.cum[2]) }}</b></td>
+      <td><small>{{ s.codes|join(';') }}</small></td><td><span class="clsb cls-{{ cls_col.get(s.cls,'pa') }}">{{ s.cls }}</span></td>
+      <td><small>{{ '✓ eligible' if s.eligible else ('Short: ' ~ s.short|join(', ') if s.short else '—') }}</small></td></tr>{% endfor %}
+    </tbody></table></div>
+  {% endif %}
+  {% endif %}
+
+{% elif q.view == 'transcript' %}
+  <form method="get" class="ds-pick card"><input type="hidden" name="view" value="transcript">
+    <div class="field"><label>Matric number</label><input name="matric" value="{{ q.matric }}" placeholder="e.g. 23NCE001" autofocus></div>
+    <button class="btn green">Show transcript</button></form>
+  {% if q.matric and not t %}<div class="al-empty">No approved results for {{ q.matric }}.</div>{% endif %}
+  {% if t %}
+  <div class="ds-block ok"><div class="row" style="gap:.6rem;align-items:center"><h3 style="margin:0">{{ t.name }} — {{ t.matric }}</h3><span class="muted">{{ t.prog }} · {{ t.mode }} · entered {{ t.entry }}</span><span class="spacer"></span>
+    <span class="al-exp">Download:{% for f, c, l in (('pdf','pdf','PDF'), ('docx','word','Word'), ('xlsx','xls','Excel')) %} <a class="fbtn {{ c }}" href="{{ url_for('reports_export', fmt=f, kind='transcript', matric=t.matric) }}">{{ l }}</a>{% endfor %}</span></div>
+    <p style="margin:.4rem 0 0"><b>CGPA {{ '%.2f'|format(t.cgpa) }} — {{ t.cls }}</b>{% if t.outstanding %} · outstanding: {{ t.outstanding|join(';') }}{% endif %}</p></div>
+  {% for te in t.terms %}<div class="al-block"><div class="al-bar"><b>{{ te.session }} — {{ te.level }} {{ te.semester }} Semester</b><span>GPA {{ '%.2f'|format(te.gpa) }} · CGPA {{ '%.2f'|format(te.cgpa) }}</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Code</th><th>Title</th><th class="c">Units</th><th class="c">Score</th><th class="c">Grade</th><th class="c">GP</th></tr></thead><tbody>
+    {% for r in te.rows %}<tr><td><b>{{ r.code }}</b></td><td>{{ r.title }}</td><td class="c">{{ r.units }}</td><td class="c">{{ '' if r.absent else '%g'|format(r.total) }}</td><td class="c">{{ 'ABS' if r.absent else r.grade }}</td><td class="c">{{ '' if r.absent or r.gp is none else '%.2f'|format(r.gp) }}</td></tr>{% endfor %}
+    </tbody></table></div></div>{% endfor %}
+  {% endif %}
+
+{% else %}
+  <form method="get" class="ds-pick card"><input type="hidden" name="view" value="register">
+    <div class="field"><label>Session</label><select name="session">{% for x in sessions %}<option {{ 'selected' if x==q.session }}>{{ x }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Semester</label><div class="seg3">{% for x in ('First','Second') %}<label><input type="radio" name="semester" value="{{ x }}" {{ 'checked' if q.semester==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+    <div class="field"><label>Class</label><select name="level">{% for x in levels %}<option {{ 'selected' if x==q.level }}>{{ x }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Mode</label><div class="seg3">{% for x in ('Full Time','Part Time') %}<label><input type="radio" name="mode" value="{{ x }}" {{ 'checked' if q.mode==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+    <button class="btn green">Show</button></form>
+  {% if d %}
+  {% set rq = {'session': q.session, 'semester': q.semester, 'level': q.level, 'mode': q.mode} %}
+  <div class="ds-block {{ 'ok' if not d.remaining else 'bad' }}">
+    <div class="row" style="gap:.6rem;align-items:center"><h3 style="margin:0">{{ reg|length }} student(s) with carry-overs · {{ reg|map(attribute='courses')|map('length')|sum }} course(s)</h3><span class="spacer"></span>
+      {% if reg %}<span class="al-exp">Download:{% for f, c, l in (('pdf','pdf','PDF'), ('docx','word','Word'), ('xlsx','xls','Excel')) %} <a class="fbtn {{ c }}" href="{{ url_for('reports_export', fmt=f, kind='register', **rq) }}">{{ l }}</a>{% endfor %}</span>{% endif %}</div>
+    {% if fin %}<p style="margin:.4rem 0 0">✅ <b>Finalised</b> {{ fin.at|nicedate }} by {{ fin.full_name }} — {{ fin.students }} students promoted, {{ fin.carry }} carry-over(s) recorded.</p>
+    {% elif d.remaining %}<p style="margin:.4rem 0 0">⏳ {{ d.remaining|length }} course(s) not yet approved — finalise after every course is approved.</p>
+    {% elif editor %}<form method="post" style="margin:.5rem 0 0"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in rq.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="view" value="register">
+      <button class="pbtn" style="--c:#1B6B3A" name="action" value="finalise" onclick="return confirm('Finalise {{ q.level }} {{ q.semester }} Semester {{ q.session }}? Every student is promoted; carry-overs are recorded.')">🏁 Finalise this semester</button>
+      <span class="muted" style="font-size:.85rem">Everyone is promoted; each carry-over is re-sat with the class of the same semester number.</span></form>{% endif %}
+  </div>
+  {% for r in reg %}<div class="al-block {{ 'over' if r.over }}"><div class="al-bar"><b>{{ r.matric }} — {{ r.name }}</b><span>CGPA {{ '%.2f'|format(r.cgpa) }} · {{ r.remark }}{% if r.withdrawn %} · <b style="color:#fff">WITHDRAWN</b>{% endif %}</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th>Failed in</th><th>Resit due in</th><th class="c">Attempts</th><th>Time used</th></tr></thead><tbody>
+    {% for it in r.courses %}<tr class="{{ 'over' if it.over }}"><td><b>{{ it.code }}</b></td><td>{{ it.failed }}</td><td>{{ it.due }}</td><td class="c">{{ it.attempts }}</td><td>{% if it.over %}<b style="color:#b42318">⚠ LIMIT EXCEEDED ({{ it.years }} yr)</b>{% else %}{{ it.years }} yr{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if editor and (r.over or r.withdrawn) %}<form method="post" class="row" style="gap:.4rem;padding:.5rem .8rem"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in rq.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="view" value="register"><input type="hidden" name="matric" value="{{ r.matric }}">
+      {% if r.withdrawn %}<span class="muted">Withdrawn {{ r.withdrawn.at|nicedate }} — {{ r.withdrawn.reason }}</span><button class="pbtn mini ghost" style="--c:#1B6B3A" name="action" value="unwithdraw">Undo</button>
+      {% else %}<input name="reason" value="carry-over not cleared within the time limit" style="width:22rem"><button class="pbtn mini" style="--c:#b42318" name="action" value="withdraw" onclick="return confirm('Confirm {{ r.matric }} as WITHDRAWN? All results stay in the system.')">Confirm WITHDRAWN</button>{% endif %}</form>{% endif %}
+  </div>{% else %}<div class="al-empty">No carry-overs in this class and semester.</div>{% endfor %}
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}

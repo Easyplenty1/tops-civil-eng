@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head no-print"><h1>📋 Attendance record</h1><div class="spacer"></div>
+  <a class="btn small" href="{{ url_for('live_att_record', code=code, session=ses, semester=sem, level=level, programme=prog, fmt='xlsx') }}">Excel</a>
+  <a class="btn small ghost" href="{{ url_for('live_att_record', code=code, session=ses, semester=sem, level=level, programme=prog, fmt='pdf') }}">PDF</a>
+  <a class="btn small ghost" href="{{ url_for('live_att_record', code=code, session=ses, semester=sem, level=level, programme=prog, fmt='docx') }}">Word</a>
+  <button class="btn small ghost" onclick="window.print()">🖨 Print</button>
+  <a class="btn small gold" href="{{ url_for('live_att_with_result', code=code, session=ses, semester=sem, level=level, programme=prog) }}">📋 Result with attendance</a>
+  <a class="btn small ghost" href="{{ url_for('live_hub') }}">← Live class</a></div>
+<h2 style="margin:.2rem 0">{{ head }}</h2>
+<p class="muted">Lecturer: {{ me.full_name }} · {{ days|length }} class{{ 'es' if days|length != 1 }}</p>
+<div class="card"><div class="table-wrap"><table class="al-t lv-rec"><thead><tr><th>S/N</th><th>Matric No</th><th>Name</th>
+  {% for d in days %}<th class="c">{{ d.started_at[8:10] }}/{{ d.started_at[5:7] }}</th>{% endfor %}<th class="c">Present</th><th class="c">%</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td>
+    {% for x in r.days %}<td class="c">{{ '✅' if x else '—' }}</td>{% endfor %}<td class="c">{{ r.n }}/{{ days|length }}</td>
+    <td class="c"><b style="{{ 'color:#b91c1c' if r.pct < 75 }}">{{ r.pct }}%</b></td></tr>{% endfor %}
+  {% if not rows %}<tr><td colspan="9" class="muted">No student yet.</td></tr>{% endif %}
+</tbody></table></div></div>
+{% endblock %}

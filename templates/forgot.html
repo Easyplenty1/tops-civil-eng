@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import 'macros.html' as m with context %}
+{% block title %}Forgot password · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth">
+  <div class="auth-card">
+    <div class="auth-top">{{ m.crest() }}<h1>Forgot your password?</h1><p>Staff: a code by email, or your security question · Students: send a reset request</p></div>
+    <form class="auth-body" method="post">
+      {{ m.flashes() }}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if step == 'how' and u %}
+        <input type="hidden" name="username" value="{{ u.username }}">
+        <p style="margin:0 0 .6rem">Account: <b>{{ u.username }}</b>, {{ u.full_name }}</p>
+        <p style="margin:0 0 .5rem">How do you want to reset your password?</p>
+        <button class="btn green" type="submit" name="step" value="how_mail" style="width:100%">📧 Email me a code at {{ masked }}</button>
+        {% if u.sec_q and u.sec_a %}<button class="btn ghost" type="submit" name="step" value="how_q" style="width:100%;margin-top:.5rem">🔐 Answer my security question</button>{% endif %}
+      {% elif step == 'code' and u %}
+        <input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="step" value="code">
+        <p style="margin:0 0 .6rem">Account: <b>{{ u.username }}</b>, {{ u.full_name }}</p>
+        <div class="sec-q">📧 A 6-digit code was sent to <b>{{ masked }}</b>. It works for {{ minutes }} minutes.</div>
+        <div class="field"><label>The code from the email</label><input type="text" name="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.3em;font-size:1.2rem" autofocus></div>
+        <div class="field"><label>New password (4+ characters)</label><input type="password" name="new" autocomplete="new-password"></div>
+        <div class="field"><label>Confirm new password</label><input type="password" name="confirm" autocomplete="new-password"></div>
+        <button class="btn green" type="submit">Set new password &amp; sign in</button>
+        <button class="btn ghost" type="submit" name="resend" value="1" style="margin-top:.5rem" formnovalidate>Send a new code</button>
+        <p class="muted" style="font-size:.8rem;margin:.6rem 0 0">No email? Look in Spam. The host PC needs internet to send it.</p>
+      {% elif step == 'answer' and u %}
+        <input type="hidden" name="username" value="{{ u.username }}"><input type="hidden" name="step" value="answer">
+        <p style="margin:0 0 .6rem">Account: <b>{{ u.username }}</b>, {{ u.full_name }}</p>
+        <div class="sec-q">🔐 {{ u.sec_q }}</div>
+        <div class="field"><label>Your answer</label>{% set fx = range(100000, 999999)|random %}<input type="hidden" name="ans_fx" value="{{ fx }}"><input type="text" name="answer_{{ fx }}" value="" autocomplete="off" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')" required></div>
+        <div class="field"><label>New password (4+ characters)</label><input type="password" name="new" autocomplete="new-password" required></div>
+        <div class="field"><label>Confirm new password</label><input type="password" name="confirm" autocomplete="new-password" required></div>
+        <p class="muted" style="font-size:.8rem;margin:.2rem 0 .6rem">Capitals, spaces, full stops, apostrophes and tone marks do not matter in the answer.</p>
+        <button class="btn green" type="submit">Set new password &amp; sign in</button>
+      {% else %}
+        <div class="field"><label>Your username or email <small class="muted">(students: your matric number)</small></label><input type="text" name="username" value="{{ username }}" autocapitalize="none" required autofocus placeholder="username, email or matric number"></div>
+        <button class="btn green" type="submit">Next →</button>
+      {% endif %}
+      <div class="auth-links"><a href="{{ url_for('login') }}">Back to sign in</a></div>
+    </form>
+    <div class="powered login-pw no-print">Powered by <b>Engr. Isiaka Adigun.H</b> · <span>Easyplenty</span></div>
+  </div>
+</div>
+{% endblock %}

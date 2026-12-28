@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>🛡 {{ x.matric if x else '' }} <small class="muted">· {{ x.name if x else '' }} · {{ t.name }} · {{ t.code }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('live_test', tid=t.id) }}">← Back to the test</a></div>
+{% if x and x.reason %}<div class="flash {{ 'warn' if x.reason.startswith('Auto') else 'ok' }}">{{ x.reason }}</div>{% endif %}
+<div class="card">
+  {% if not ev %}<p class="muted" style="margin:0">No warning{% if x and x.leaves %} (left the page {{ x.leaves }}× while strict mode was off){% endif %}.</p>{% endif %}
+  {% for e in ev %}<div class="lt-ev"><div><b>Warning {{ loop.index }}</b> · {{ e.at[11:19] }}<br>{{ EVENTS.get(e.kind, e.kind) }}</div>
+    {% if e.snap %}<a href="{{ url_for('live_test_snap', tid=t.id, name=e.snap) }}" target="_blank"><img src="{{ url_for('live_test_snap', tid=t.id, name=e.snap) }}" alt="photo"></a>{% endif %}</div>{% endfor %}
+</div>
+{% endblock %}

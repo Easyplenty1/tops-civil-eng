@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">💬 Comments</h1><span class="muted">{% if me.role in ('hod','admin') %}your comments to lecturers and their replies{% elif me.role == 'examiner' %}every conversation (read only, except on your own results){% else %}messages from the HOD / Admin about your results{% endif %}</span></div>
+{% if not rows %}<div class="card"><p class="muted" style="margin:0">No comments yet.</p></div>{% endif %}
+<div class="card" style="padding:.4rem .9rem">
+<ul class="list">
+{% for r in rows %}{% set l = last[r.id] %}
+  <li{% if r.last_id > r.seen and l.user_id != me.id and not l.deleted_at %} class="unread"{% endif %}>
+    <div class="grow"><b>{{ r.course_code }}</b> {{ r.course_title }} <small class="muted">· {{ r.level }} · {{ r.semester }} · {{ r.session }} · {{ r.owner_name }}</small><br>
+      <small><b>{{ l.full_name or '?' }}:</b> {% if l.deleted_at %}<i class="muted">🚫 message deleted</i>{% else %}{{ l.body[:140] }}{% if l.body|length > 140 %}…{% endif %}{% if l.edited_at %} <i class="muted">(edited)</i>{% endif %}{% endif %}</small></div>
+    <small class="muted" style="white-space:nowrap">{{ r.last_at|nicedate }}<br>{{ r.n }} message(s)</small>
+    {% if r.last_id > r.seen and l.user_id != me.id and not l.deleted_at %}<span class="cm-dot" title="new message"></span>{% elif l.user_id == me.id %}<small class="cm-tick" title="your message was the last">↩ you</small>{% endif %}
+    <a class="btn small green" href="{{ url_for('sheet_view', sheet_id=r.id) }}#comments">Open</a>
+  </li>
+{% endfor %}
+</ul></div>
+{% endblock %}

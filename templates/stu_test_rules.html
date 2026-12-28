@@ -1,0 +1,46 @@
+{% extends "student_base.html" %}
+{% set hide_ad = true %}
+{% block title %}{{ t.name }} · rules{% endblock %}
+{% block content %}
+<form class="card no-draft sl-card" method="post" action="{{ url_for('stu_test_join') }}" id="tr-form" style="max-width:620px;margin:1rem auto">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="agree" value="1">
+  <h2 style="margin-top:0">✍ {{ t.name }} · {{ t.code }}</h2>
+  <p class="muted" style="margin-top:0">{{ t.minutes }} minutes{% if t.title %} · {{ t.title }}{% endif %}</p>
+  <div class="sl-rules"><b>📜 Rules and regulations — read them before you start</b><ol>{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ol></div>
+  {% if need_secure %}
+    <div class="flash warn">📷 This test uses the camera. Phones allow the camera only on the <b>secure</b> page.
+      {% if tls_on %}<br><a class="btn green sl-btn" href="{{ secure_link }}">Open the secure page</a>
+      <small class="muted">If your phone says “Your connection is not private”, tap <b>Advanced → Proceed</b> (it is the department's own PC). Then sign in again and type the join code.</small>
+      {% else %}<br>The secure page is not running on the department PC — tell your lecturer.{% endif %}</div>
+  {% else %}
+    {% if t.face %}
+    <div class="tr-cam"><video id="tr-video" autoplay playsinline muted></video><div id="tr-msg" class="muted">📷 Allow the camera when asked…</div></div>
+    {% endif %}
+    <label class="chk" style="margin:.6rem 0"><input type="checkbox" id="tr-agree" required> I have read the rules and regulations and I agree</label>
+    <button class="btn green sl-btn" id="tr-start" {{ 'disabled' if t.face }}>▶ Start my test</button>
+  {% endif %}
+</form>
+{% if t.face and not need_secure %}
+<script src="{{ url_for('static', filename='faceapi/face-api.js') }}"></script>
+<script>
+(async function () {
+  var v = document.getElementById('tr-video'), msg = document.getElementById('tr-msg'), btn = document.getElementById('tr-start'), ok = 0;
+  try {
+    var st = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: 320, height: 240}, audio: false});
+    v.srcObject = st; msg.textContent = 'Loading the face check…';
+    try { await v.play(); } catch (e) {}
+    if (!v.videoWidth) await new Promise(function (r) { v.addEventListener('loadeddata', r, {once: true}); setTimeout(r, 4000); });
+    await faceapi.nets.tinyFaceDetector.loadFromUri({{ url_for('static', filename='faceapi')|tojson }});
+    var opt = new faceapi.TinyFaceDetectorOptions({inputSize: 224, scoreThreshold: 0.5});
+    (async function loop() {
+      var n = -1; try { n = (await faceapi.detectAllFaces(v, opt)).length; } catch (e) {}
+      if (n < 0) { setTimeout(loop, 1000); return; }
+      if (n === 1) { ok++; msg.textContent = ok >= 2 ? '✅ Your face is seen. You can start.' : 'Hold still…'; }
+      else { ok = 0; msg.textContent = n === 0 ? '⚠ No face seen — look at the camera, with light on your face.' : '⚠ More than one face — only you may be on the camera.'; }
+      btn.disabled = ok < 2; setTimeout(loop, 700);
+    })();
+  } catch (e) { msg.textContent = '⚠ The camera is blocked or missing (' + e.name + '). Allow the camera in the browser settings and reload this page.'; }
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import 'macros.html' as m with context %}
+{% block title %}Open on a phone · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth">
+  <div class="auth-card" style="max-width:760px">
+    <div class="auth-top">
+      {{ m.crest() }}
+      <h1>Open the app on a phone or another PC</h1>
+      <p>Be on the same Wi-Fi as the main PC, then scan a code or type the address.</p>
+    </div>
+    <div class="auth-body">
+      <div class="cn-grid">
+      {% for r in rows %}
+        <div class="cn">
+          <b>{{ r.label }}</b>
+          {% if r.qr %}<div class="cn-qr">{{ r.qr|safe }}</div>{% endif %}
+          <a class="mono cn-url" href="{{ r.url }}">{{ r.url }}</a>
+          <small class="muted">{{ r.note }}</small>
+        </div>
+      {% endfor %}
+      </div>
+      <p class="small muted" style="margin-top:1rem">On your phone, open the app once, then use the browser menu ⋮ and choose
+      <b>Add to Home screen</b>: next time you just tap the icon.</p>
+      <p style="margin-top:.8rem"><a href="{{ url_for('login') }}">‹ Back to sign in</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}

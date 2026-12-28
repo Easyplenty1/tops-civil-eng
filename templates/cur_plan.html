@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">📋</span><div><h1>{{ info.code }} {{ info.title }}</h1>
+    <p>Curriculum, week by week{% if info.dept or info.cls %} · for {{ info.dept or info.cls }}{% endif %}{% if info.service %} · 🤝 service course{% endif %}</p></div></div>
+  <a class="al-link" href="{{ url_for('cur_plans') }}">← All courses</a>
+</div>
+{% if in_pdf and not cur %}<p class="flash ok">✔ This course is already in the NBTE curriculum uploaded in Curriculum: nothing to do. (Anything you save here is used instead.)</p>{% endif %}
+{% if linked_ok %}<form method="post" class="flash ok no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="unlink">
+  ✔ Linked: {{ info.code }} is <b>{{ link }}</b> {{ link_title }} in the NBTE curriculum, so its week-by-week plan comes from there{{ ' (anything you save below is used instead)' if cur }}.
+  <button class="btn ghost small">Not the same: unlink</button></form>{% endif %}
+{% if details %}<p class="flash small" style="background:#eef6f1">📑 From the course structure: <b>{{ details.title }}</b>{% if details.status %} · {{ 'Core' if details.status == 'C' else ('Elective' if details.status == 'E' else details.status) }}{% endif %} · {{ details.cu or '?' }} units · lecture {{ details.l or 0 }} / tutorial {{ details.t or 0 }} / practical {{ details.p or 0 }} hours a week{% if details.prereq %} · prerequisite {{ details.prereq }}{% endif %}. The ✍ AI draft uses these hours.</p>{% endif %}
+
+{% if not in_pdf and not linked_ok %}
+<div class="card" id="match">
+  <h3 style="margin-top:0">🔗 Is it in the NBTE curriculum under another code or title?</h3>
+  {% if ai_pick %}<form method="post" class="no-draft cp-pick"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="link"><input type="hidden" name="spec" value="{{ ai_pick.code }}">
+    ✨ The AI thinks it is <b>{{ ai_pick.code }}</b> {{ ai_pick.title }} <span class="muted">({{ ai_pick.cls }})</span>{% if ai_why %}: <i>{{ ai_why }}</i>{% endif %}
+    <button class="btn green small">✔ Yes, same course</button></form>{% endif %}
+  {% for sgt in sugg %}<form method="post" class="no-draft cp-pick"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="link"><input type="hidden" name="spec" value="{{ sgt.code }}">
+    Is {{ info.code }} the same as <b>{{ sgt.code }}</b> {{ sgt.title }} <span class="muted">({{ sgt.cls }}, {{ sgt.why }})</span>?
+    <button class="btn green small">✔ Yes, same course</button></form>{% endfor %}
+  {% if not sugg and not ai_pick %}<p class="small muted">The app found no course with a similar code or title in the NBTE curriculum{{ '' if nbte else ' (no NBTE curriculum is uploaded yet)' }}.</p>{% endif %}
+  <div class="grid g2" style="margin-top:.6rem">
+    <form method="post" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="small"><b>Choose the course in the NBTE curriculum</b></label>
+      <select name="spec"><option value="">Choose…</option>{% for c in nbte %}<option value="{{ c.code }}">{{ c.code }}  {{ c.title }} ({{ c.cls }})</option>{% endfor %}</select>
+      <button class="btn small" name="act" value="link" style="margin-top:.4rem">🔗 Link it</button>
+      {% if ai_ok and nbte %}<button class="btn gold small" name="act" value="ai_match" formnovalidate style="margin-top:.4rem">✨ Ask the AI to match it</button>{% endif %}</form>
+    <form method="post" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="correct">
+      <label class="small"><b>✏ Correct the course{{ ' code or' if can_code }} title</b></label>
+      {% if can_code %}<input name="new_code" value="{{ info.code }}" placeholder="CEC 221" style="margin-bottom:.3rem;width:100%">{% endif %}
+      <input name="title" value="{{ info.title }}" placeholder="Course title" style="width:100%">
+      <button class="btn small" style="margin-top:.4rem">💾 Save the correction</button>
+      <p class="small muted" style="margin:.3rem 0 0">Saved in the curriculum and the course allocation{{ '' if can_code else ' (only the HOD changes a code)' }}. Results already sent keep their code.</p></form>
+  </div>
+</div>
+{% endif %}
+
+<div class="grid g2">
+  <form class="card no-draft" method="post" enctype="multipart/form-data" onsubmit="this.querySelector('button').disabled=true;this.querySelector('.w').hidden=false">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="upload">
+    <h3 style="margin-top:0">📎 Upload it <small class="muted">(best)</small></h3>
+    <p class="small muted">Any of these: the other department's whole NBTE curriculum PDF (the app finds {{ info.code }} in it by its code), the pages or a week table of this course in <b>PDF, Word or Excel</b> (read straight, no AI needed), a course structure file (gives the units and hours), or photos / a scan of the pages (the AI reads them). Weeks missing from the file are filled by the AI and marked.</p>
+    <input type="file" name="file" multiple accept=".pdf,.docx,.xlsx,.xls,.jpg,.jpeg,.png,.webp">
+    <button class="btn green small" style="margin-top:.5rem">📎 Read it</button> <span class="w small muted" hidden>⏳ Reading… (photos take up to a minute)</span>
+  </form>
+  <div class="card">
+    <h3 style="margin-top:0">✨ With AI</h3>
+    {% if not ai_ok %}<p class="small muted">AI is not set up, or it is turned off for your account.</p>{% else %}
+    <form method="post" class="no-draft" onsubmit="this.querySelector('button').disabled=true;this.querySelector('.w').hidden=false"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="find">
+      <button class="btn gold small" {{ 'disabled' if not gem }}>🔎 Find the official curriculum online</button> <span class="w small muted" hidden>⏳ Searching… (up to 3 minutes)</span>
+      <p class="small muted" style="margin:.3rem 0 .8rem">The AI searches the internet for the NBTE curriculum that has {{ info.code }}, opens it and copies the course; the app then downloads the PDF itself when it can, for an exact copy. Always open the source and check.{% if not gem %} <b>Needs the Google Gemini key.</b>{% endif %}</p>
+    </form>
+    <form method="post" class="no-draft" onsubmit="return confirm('The AI will WRITE an outline: it is not the official curriculum. Continue?') && (this.querySelector('button').disabled=true, this.querySelector('.w').hidden=false, true)"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="draft">
+      <button class="btn ghost small">✍ AI draft (last resort)</button> for <input type="number" name="weeks" value="15" min="5" max="20" style="width:4.5rem;display:inline-block"> weeks <span class="w small muted" hidden>⏳ Writing…</span>
+      <p class="small muted" style="margin:.3rem 0 0">Only when no copy can be found. It is marked “AI draft, not the official curriculum” until you correct it.</p>
+    </form>{% endif %}
+    {% if not cur %}<form method="post" class="no-draft" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="type"><button class="btn ghost small">✏ Type it myself</button></form>{% endif %}
+  </div>
+</div>
+
+{% if cur %}
+<form method="post" class="card no-draft" id="cp-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="n" value="{{ rows|length }}">
+  <div class="row" style="justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+    <h3 style="margin:0">{{ rows|length }} week row(s) · {{ src.get(cur.source, cur.source) }}</h3>
+    <span class="small">{% if cur.status == 'ok' %}<b style="color:#157a3c">✔ Saved and in use</b>{% else %}<b style="color:#b45309">⚠ Not in use yet: check it, then ✔ Save</b>{% endif %}</span>
+  </div>
+  {% if cur.source == 'draft' %}<p class="flash warn small">✍ AI draft, not the official NBTE curriculum. Correct it against what the department really teaches.</p>{% endif %}
+  {% if cur.url or cur.note or cur.file %}<p class="small muted">Source:
+    {% if cur.url %}<a href="{{ cur.url }}" target="_blank" rel="noopener">{{ cur.url[:90] }}</a>{% endif %}
+    {% for fn in (cur.file or '').split(', ') if fn %} · <a href="{{ url_for('cur_plan_file', code=info.code, name=fn) }}" target="_blank">📄 {{ fn }}</a>{% endfor %}
+    {% if cur.note %} · {{ cur.note }}{% endif %}</p>{% endif %}
+  <div class="table-wrap"><table class="al-t edit cp-t"><thead><tr><th>Week</th><th>Part</th><th>General Objective</th><th>Specific learning outcomes (one per line)</th><th>Teacher's activities / resources</th><th>Remove</th></tr></thead><tbody>
+  {% for r in rows %}{% set i = loop.index0 %}<tr>
+    <td><input name="week_{{ i }}" value="{{ r.week }}" style="width:4.2rem">{% if r.ai %}<input type="hidden" name="ai_{{ i }}" value="1"><br><span class="cp-ai" title="Written by the AI: not in the uploaded document. Check it.">✨ by AI</span>{% endif %}</td>
+    <td><select name="kind_{{ i }}"><option {{ 'selected' if r.kind != 'Practical' }}>Theory</option><option {{ 'selected' if r.kind == 'Practical' }}>Practical</option></select></td>
+    <td><input name="go_{{ i }}" value="{{ r.go }}" style="width:3.6rem"> <textarea name="got_{{ i }}" rows="2">{{ r.go_title }}</textarea></td>
+    <td><textarea name="out_{{ i }}" rows="{{ [r.outcomes|length + 1, 6]|min }}">{{ r.outcomes|join('\n') }}</textarea></td>
+    <td><textarea name="act_{{ i }}" rows="2" placeholder="Activities">{{ r.activities }}</textarea><textarea name="res_{{ i }}" rows="1" placeholder="Resources">{{ r.resources }}</textarea></td>
+    <td class="c"><input type="checkbox" name="del_{{ i }}"></td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted" id="cp-saved" style="margin:.4rem 0 0">Your corrections save by themselves as you type.</p>
+  <div class="row" style="gap:.5rem;margin-top:.6rem;flex-wrap:wrap" id="end">
+    <button class="btn green" name="act" value="save">✔ Save and use it</button>
+    <button class="btn ghost small" name="act" value="add_row">＋ Add a week</button>
+    <button class="btn ghost small" name="act" value="delete" onclick="return confirm('Delete the saved curriculum of {{ info.code }}?')">🗑 Delete</button>
+  </div>
+</form>
+{% endif %}
+<style>.cp-t textarea{width:100%;min-width:12rem;font-size:.85rem}.cp-t td{vertical-align:top}
+.cp-ai{display:inline-block;margin-top:.2rem;font-size:.72rem;background:#fef3c7;color:#92400e;border-radius:6px;padding:.05rem .35rem}
+.cp-pick{margin:.35rem 0}.cp-pick .btn{margin-left:.3rem}</style>
+<script>
+(function(){ /* 3.0 Nov: corrections in the weeks table save by themselves */
+  var f=document.getElementById('cp-form'); if(!f) return; var t=null, note=document.getElementById('cp-saved');
+  function send(){ t=null; var d=new FormData(f); d.set('act','autosave');
+    fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-Autosave':'1'}})
+      .then(function(r){return r.json();}).then(function(j){ if(note) note.textContent='✔ Saved by itself at '+(j.saved||'').slice(11,16)+'. Press ✔ Save and use it when it is all correct.'; })
+      .catch(function(){ if(note) note.textContent='⚠ Not saved (no connection): press ✔ Save and use it.'; }); }
+  f.addEventListener('input',function(){ if(t) clearTimeout(t); t=setTimeout(send,1500); if(note) note.textContent='… saving'; });
+})();
+</script>
+{% endblock %}

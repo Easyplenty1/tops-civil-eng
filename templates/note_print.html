@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{ n.title }}</title>
+<link rel="stylesheet" href="{{ kx }}katex.min.css">
+<style>
+@page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+body { font-family: "Cambria", "Georgia", "Times New Roman", serif; font-size: 11.6pt; line-height: 1.5; color: #111; margin: 0; }
+.cover { height: 250mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; page-break-after: always; }
+.cover img { width: 30mm; margin-bottom: 6mm; }
+.cover .inst { font-size: 17pt; font-weight: 700; letter-spacing: .02em; }
+.cover .dept { font-size: 13pt; margin-top: 2mm; }
+.cover .t { font-size: 22pt; font-weight: 700; margin: 16mm 0 4mm; color: #14532d; }
+.cover .s { font-size: 12.5pt; color: #333; }
+.cover .lec { margin-top: 14mm; font-size: 12pt; }
+.toc { page-break-after: always; }
+.toc h2 { color: #14532d; border-bottom: 2px solid #14532d; padding-bottom: 2mm; }
+.toc ol { padding-left: 6mm; } .toc li { margin: 1.6mm 0; } .toc .w { color: #555; font-size: 10pt; }
+.topic { page-break-before: always; }
+.topic:first-of-type { page-break-before: auto; }
+.lbl { font-family: Arial, sans-serif; font-size: 9pt; color: #4b6355; text-transform: uppercase; letter-spacing: .05em; }
+h2 { font-family: Arial, sans-serif; color: #14532d; font-size: 17pt; margin: 1mm 0 4mm; border-bottom: 2px solid #14532d; padding-bottom: 1.5mm; }
+h3 { font-family: Arial, sans-serif; color: #1f3d2b; font-size: 12.8pt; margin: 6mm 0 2mm; page-break-after: avoid; }
+h3.ex { background: #f1f7f3; border-left: 4px solid #15803d; padding: 1.5mm 3mm; }
+p { margin: 2mm 0; text-align: justify; } .step { margin: .6mm 0 .6mm 6mm; } .ans { margin: 1mm 0 2mm 6mm; font-weight: 700; color: #14532d; }
+.dm { text-align: center; margin: 1mm 0; page-break-inside: avoid; }
+.katex-display { margin: .2em 0 !important; } .boxed { border: 1px solid #000; padding: 0 1.5mm; }
+ul, ol { margin: 1.5mm 0 1.5mm 2mm; } li { margin: .8mm 0; }
+table.nt { border-collapse: collapse; margin: 3mm auto; page-break-inside: avoid; } table.nt th, table.nt td { border: 1px solid #777; padding: 1.4mm 3mm; } table.nt th { background: #eef5f0; }
+figure { text-align: center; margin: 4mm 0; page-break-inside: avoid; } figure img { max-width: 100%; max-height: 105mm; }
+figcaption { font-size: 9.5pt; font-style: italic; color: #444; margin-top: 1mm; }
+{% if not for_pdf %}body { max-width: 190mm; margin: 0 auto; padding: 10mm; } .noprint { text-align: center; margin: 4mm; } @media print { .noprint { display: none; } body { padding: 0; } }{% endif %}
+</style></head><body>
+{% if not for_pdf %}<div class="noprint"><button onclick="window.print()" style="font-size:14px;padding:8px 16px">🖨 Print / Save as PDF</button></div>{% endif %}
+<div class="cover">
+  {% if logo %}<img src="{{ logo }}" alt="">{% endif %}
+  <div class="inst">{{ inst }}</div><div class="dept">{{ dept }}</div>
+  <div class="t">{{ n.title }}</div>
+  <div class="s">{{ n.cls or n.level }}<br>{{ n.semester }} Semester, {{ n.session }} Session</div>
+  <div class="lec">Lecturer: <b>{{ lecturer }}</b></div>
+</div>
+<div class="toc"><h2>Contents</h2><ol>{% for p in ps %}<li>{{ p.title }} <span class="w">{{ label(p) }}</span></li>{% endfor %}</ol></div>
+{{ body|safe }}
+<script src="{{ kx }}katex.min.js"></script><script src="{{ kx }}contrib/auto-render.min.js"></script>
+<script>renderMathInElement(document.body, {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}], throwOnError: false});</script>
+</body></html>

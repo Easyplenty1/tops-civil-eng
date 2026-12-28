@@ -1,0 +1,26 @@
+{# 3.0 Nov: 👆 fingerprint / face devices of the person signed in (staff My Account, student Password page) #}
+{% set pk = pk_info() %}{% set keys = pk_my_keys() %}
+<div class="card pk-card" id="fingerprint">
+  <h2>👆 Fingerprint / face sign-in</h2>
+  <p class="muted" style="margin-top:0">Sign in by touching the fingerprint sensor or looking at the camera (Windows Hello, Android, Face ID). Your fingerprint and face stay on your own device: the app never receives them. Your password still works.</p>
+  {% if keys %}<table class="table pk-list"><thead><tr><th>Device</th><th>Address</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody>
+    {% for k in keys %}<tr><td>{{ k.device }}</td><td>{{ k.rp_id }}{% if k.rp_id not in pk.valid %} <span class="tag warn">old address</span>{% endif %}</td><td>{{ (k.created_at or '')[:10] }}</td><td>{{ (k.last_used or 'not yet')[:16]|replace('T', ' ') }}</td>
+      <td><form method="post" action="{{ url_for('pk_remove') }}" onsubmit="return confirm('Remove {{ k.device }}? It will no longer sign in with fingerprint / face.')">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ k.id }}">
+        <button class="btn ghost small" type="submit">🗑 Remove</button></form></td></tr>{% endfor %}
+  </tbody></table>{% else %}<p><b>No device registered yet.</b></p>{% endif %}
+  {% if pk.off %}<p class="flash warn">The Admin has turned fingerprint / face sign-in off.</p>
+  {% elif pk.here %}
+    <div class="field"><label>Name of this device</label><input type="text" id="pk-device" maxlength="40" placeholder="e.g. My Tecno phone, Office laptop"></div>
+    <button class="btn green" type="button" onclick="topsPasskeyAdd(this, document.getElementById('pk-out'))">👆 Add this device</button>
+  {% else %}
+    <p class="flash warn" style="margin-bottom:.4rem">To add this device, open the app on its secure address (browsers allow fingerprint / face only there):</p>
+    {% if pk.self %}<p><a class="btn green" href="{{ pk.self }}{{ request.path }}#fingerprint">💻 This is the server PC: open {{ pk.self }}</a></p>{% endif %}
+    <p>{% if pk.domain %}<a class="btn green" href="{{ pk.domain }}{{ request.path }}#fingerprint">🌐 {{ pk.domain }}</a> {% endif %}
+       <a class="btn {{ 'ghost' if pk.domain else 'green' }}" href="{{ pk.local }}{{ request.path }}#fingerprint">🏠 {{ pk.local }}</a></p>
+    <p class="muted small">First time on this phone or PC with the local address? <a href="{{ url_for('pk_trust') }}">Install the app's certificate once</a>.</p>
+  {% endif %}
+  <p id="pk-out" hidden></p>
+</div>
+<script>window.TOPS_CSRF = {{ csrf|tojson }};</script>
+<script src="{{ url_for('static', filename='passkey.js', v=asset_v) }}" defer></script>

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+{% set q = {'session': sel.session, 'semester': sel.semester, 'level': sel.level, 'mode': sel.mode, 'who': sel.who} %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1B6B3A,#C8971A)">📜</span><div><h1>Semester Detail Result Sheet</h1>
+    <p>the official broadsheet — one class, one semester, one mode{% if d %} · <b>{{ d.prog }} {{ d.n }} {{ sel.mode }}, {{ d.entry[:4] }} set</b>{% endif %}</p></div></div>
+  <a class="btn ghost small" href="{{ url_for('broadsheet') }}">▦ Quick broadsheet</a>
+</div>
+<form method="get" class="card ds-pick">
+  <div class="field"><label>Session</label><input name="session" list="dsses" value="{{ sel.session }}" placeholder="e.g. 2023/2024" style="width:9rem"><datalist id="dsses">{% for x in sessions %}<option value="{{ x }}">{% endfor %}</datalist></div>
+  <div class="field"><label>Semester</label><div class="seg3">{% for x in ('First','Second') %}<label><input type="radio" name="semester" value="{{ x }}" {{ 'checked' if sel.semester==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+  <div class="field"><label>Class</label><select name="level">{% for x in levels %}<option {{ 'selected' if x==sel.level }}>{{ x }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Mode</label><div class="seg3">{% for x in ('Full Time','Part Time') %}<label><input type="radio" name="mode" value="{{ x }}" {{ 'checked' if sel.mode==x }}><span>{{ x }}</span></label>{% endfor %}</div></div>
+  <div class="field"><label>Students</label><select name="who"><option value="class" {{ 'selected' if sel.who=='class' }}>The class (its own set)</option><option value="rerunners" {{ 'selected' if sel.who=='rerunners' }}>Rerunners (older sets)</option></select></div>
+  <button class="btn green">Show</button>
+</form>
+
+{% if editor %}
+<details class="card ds-up" {{ 'open' if not d or d.remaining }}>
+  <summary><span class="cmd-ic">📥</span><div><b>Produce it from Matric No &amp; Total</b><small>another way — upload the totals of {{ sel.level }} {{ sel.semester }} Semester {{ sel.session or '…' }} ({{ sel.mode }}); they are kept as approved results</small></div></summary>
+  <form method="post" action="{{ url_for('detail_upload') }}" enctype="multipart/form-data" class="ds-up-f">
+    <input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <div class="ds-up-ways">
+      <div><b>① One Excel sheet</b><small>Matric No · Name · <u>CEC 101</u> · <u>CEC 103</u> … — a total under each course code. Blank = not taken, ABS = absent.</small>
+        <a class="pbtn mini ghost" style="--c:#1B6B3A" href="{{ url_for('detail_template', session=sel.session, semester=sel.semester, level=sel.level, mode=sel.mode) }}">⬇ Blank Excel for {{ sel.level }} {{ sel.semester }}</a></div>
+      <div><b>② One workbook, a worksheet per course</b><small>each worksheet named by its course code (CEC 101 …) with Matric No | Total</small></div>
+      <div><b>③ A file per course</b><small>CEC 101.xlsx, CEC 103.xlsx … (Excel, CSV, Word or PDF) with Matric No | Total — pick many or a whole folder</small></div>
+    </div>
+    <div class="pick-row"><input type="file" name="files" multiple accept=".xlsx,.xlsm,.csv,.docx,.pdf">
+      <label class="muted" style="font-size:.85rem"><input type="checkbox" onchange="var i=this.form.files; if(this.checked){i.setAttribute('webkitdirectory','');}else{i.removeAttribute('webkitdirectory');}"> pick a whole folder</label>
+      <button class="pbtn" style="--c:#1B6B3A" onclick="return this.form.session.value ? true : (alert('Type the session in the box above first.'), false)">Upload &amp; produce</button></div>
+    <p class="muted" style="font-size:.82rem;margin:.3rem 0 0">Uses the Session, Semester, Class and Mode chosen above. Grades, TCP and GPA are worked out; previous semesters, carry-overs and the remarks come from the results already in the app. Uploading again replaces the earlier upload; a lecturer's approved result is never replaced.</p>
+  </form>
+</details>
+{% endif %}
+
+{% if d %}
+  {% if d.remaining %}
+  <div class="ds-block bad">
+    <h3>⏳ Not ready — {{ d.remaining|length }} of {{ d.cols|length }} course(s) still need approval</h3>
+    <p class="muted">The detail result sheet is produced only when every course of {{ sel.level }} {{ sel.semester }} Semester {{ sel.session }} ({{ sel.mode }}) is approved.</p>
+    <table class="al-t"><thead><tr><th>Course</th><th>Title</th><th>Where it is</th>{% if editor %}<th></th>{% endif %}</tr></thead><tbody>
+    {% for r in d.remaining %}<tr><td><b>{{ r.code }}</b></td><td>{{ r.title }}</td><td>{{ r.why }}</td>
+      {% if editor %}<td><form method="post" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="code" value="{{ r.key }}">
+        <button class="pbtn mini ghost" style="--c:#6b7280" name="action" value="skip" onclick="return confirm('{{ r.code }} is not offered to this class this semester?')">Not offered this semester</button></form></td>{% endif %}</tr>{% endfor %}
+    </tbody></table>
+    <p class="muted" style="font-size:.85rem;margin:.5rem 0 0">{{ d.cols|length - d.remaining|length }} approved: {% for c in d.cols if c.key not in d.remaining|map(attribute='key')|list %}{{ c.code }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  </div>
+  {% else %}
+  <div class="ds-block ok">
+    <div class="row" style="gap:.6rem;align-items:center"><h3 style="margin:0">✅ Ready — all {{ d.cols|length }} courses approved · {{ d.students|length }} student(s){% if d.final %} · 🎓 Graduation sheet{% endif %}</h3><span class="spacer"></span>
+      </div>
+    {% if d.students %}
+    <div class="ds-downs">
+      {% for kind, lab, note in (('detail', '📜 ' ~ ('Graduation' if d.final else 'Detail') ~ ' Result Sheet', 'every course, score and grade'), ('summary', '📋 Summary Result Sheet', 'PASS LIST and FAIL LIST'), ('stats', '📈 Course Statistics', 'highest, lowest, average, pass rate')) %}
+      <div class="ds-down"><b>{{ lab }}</b><small>{{ note }}</small><span>
+        <a class="fbtn pdf" href="{{ url_for('detail_export', fmt='pdf', kind=kind, **q) }}">PDF</a>
+        <a class="fbtn word" href="{{ url_for('detail_export', fmt='docx', kind=kind, **q) }}">Word</a>
+        <a class="fbtn xls" href="{{ url_for('detail_export', fmt='xlsx', kind=kind, **q) }}">Excel</a></span></div>{% endfor %}
+      {% if editor %}<form method="post" class="ds-ab"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <label>AB PAPER NO:</label><input name="ab" value="{{ ab }}" placeholder="e.g. 267CB"><button class="pbtn mini" style="--c:#1B6B3A" name="action" value="ab">Save</button></form>
+      {% elif ab %}<span class="muted">AB PAPER NO: <b>{{ ab }}</b></span>{% endif %}
+      {% if editor %}<form method="post" action="{{ url_for('detail_save', **q) }}" class="ds-save" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Saving…'"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="text" name="note" placeholder="note (optional), e.g. sent to the Senate" style="max-width:240px"><button class="pbtn" style="--c:#C8971A">💾 Save this broadsheet</button></form>{% endif %}
+    </div>{% endif %}
+    <div class="alc-grid" style="margin-top:.7rem">
+      {% for lab, v in summ_items %}<div class="alc-stat {{ 'bad' if lab in ('No WARNED:', 'No WITHDRAWN:', 'RERUNNER', 'FAIL') else ('warn' if lab == 'No on Fail List' else '') }}"><b>{{ v }}</b><small>{{ lab|replace('No ', '')|replace(':', '') }}</small></div>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  {% if d.limits and not d.remaining %}<details class="flash warn" style="display:block"><summary>⚠ <b>{{ d.limits|length }} student(s)</b> registered outside {{ d.tnu_lo }}–{{ d.tnu_hi }} units this semester (registration limits)</summary>
+    <p style="margin:.4rem 0 0">{% for s in d.limits %}{{ s.matric }} {{ s.name }} — <b>{{ s.reg_units }}</b> units{{ '; ' if not loop.last }}{% endfor %}</p></details>{% endif %}
+  {% if d.skipped %}<p class="muted" style="font-size:.85rem">Not offered this semester: {% for s in d.skipped %}<b>{{ s.code }}</b>{% if editor %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="code" value="{{ s.key }}"><button class="linkbtn" name="action" value="unskip">(undo)</button></form>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+
+  {% if not d.remaining and d.students %}
+  <div class="table-wrap ds-prev"><table>
+    <thead><tr><th rowspan="2">S/No</th><th rowspan="2">Matric / Name</th>{% for c in d.cols %}<th rowspan="2" class="c" title="{{ c.title }}">{{ c.code }}<br><small>{{ c.units }}/{{ c.status }}</small></th>{% endfor %}
+      <th rowspan="2">Other courses</th><th colspan="3" class="c">Previous</th><th colspan="3" class="c">Present</th><th colspan="3" class="c">Cumulative</th><th rowspan="2">Remarks</th></tr>
+      <tr>{% for _ in range(3) %}<th>TNU</th><th>TCP</th><th>GPA</th>{% endfor %}</tr></thead>
+    <tbody>{% for s in d.students %}<tr class="rm-{{ (s.cat or s.remark)|replace(" ", "-") }}"><td class="c">{{ loop.index }}</td><td><b>{{ s.matric }}</b>{% if s.flag %} <span title="check matric">⚠</span>{% endif %}<br><small>{{ s.name }}</small></td>
+      {% for c in d.cols %}{% set r = s.cells.get(c.key) %}<td class="c">{% if r %}{% if r.total is none %}ABS{% else %}{{ '%g'|format(r.total) }}<br><small class="{{ 'gF' if r.grade=='F' }}">{{ r.grade }}</small>{% endif %}{% endif %}</td>{% endfor %}
+      <td><small>{% for o in s.other %}{{ o.code }} {{ '%g'|format(o.score) }} {{ o.grade }}<br>{% endfor %}</small></td>
+      {% for t in (s.prev, s.pres, s.cum) %}<td class="c">{{ t[0] }}</td><td class="c">{{ '%.1f'|format(t[1] + 0.0000001) }}</td><td class="c"><b>{{ '%.2f'|format(t[2]) if t[0] else '0' }}</b></td>{% endfor %}
+      <td><b>{{ s.remark }}</b>{% if s.codes %}<br><small>{{ s.codes|join(';') }}</small>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+{% endif %}
+
+{% set sv = saved_broadsheets() %}
+{% if sv %}
+<details class="card ds-saved" open><summary>💾 Saved broadsheets ({{ sv|length }}) — kept exactly as they were when saved</summary>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Broadsheet</th><th>Saved</th><th>Download</th>{% if editor %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for b in sv %}<tr class="{{ 'here' if b.session == sel.session and b.semester == sel.semester and b.level == sel.level and b.mode == sel.mode }}">
+    <td><b>{{ b.level }} {{ b.mode }} · {{ b.semester }} {{ b.session }}</b>{% if b.who == 'rerunners' %} <span class="pill DRAFT">Rerunners</span>{% endif %}<br><small class="muted">{{ b.students }} student(s) · {{ b.summary }}{% if b.note %} · {{ b.note }}{% endif %}</small></td>
+    <td class="nowrap"><small>{{ b.saved_at[:16] }}<br>{{ b.saved_by }}</small></td>
+    <td>{% for kind, lab in (('', 'Detail'), ('_SUMMARY', 'Summary'), ('_COURSE_STATISTICS', 'Statistics')) %}<div class="sv-row"><small>{{ lab }}</small>{% for f in b.files if f.rsplit('.', 1)[0].endswith(kind) and (kind or ('_SUMMARY' not in f and '_COURSE_STATISTICS' not in f)) %}<a class="fbtn {{ {'pdf':'pdf','docx':'word','xlsx':'xls'}[f.rsplit('.', 1)[1]] }}" href="{{ url_for('detail_saved_file', sid=b.id, name=f) }}">{{ {'pdf':'PDF','docx':'Word','xlsx':'Excel'}[f.rsplit('.', 1)[1]] }}</a>{% endfor %}</div>{% endfor %}</td>
+    {% if editor %}<td><form method="post" action="{{ url_for('detail_saved_delete', sid=b.id) }}" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="del-btn" onclick="return confirm('Delete this saved broadsheet (all its files)?')">🗑</button></form></td>{% endif %}</tr>{% endfor %}
+  </tbody></table></div>
+</details>
+{% endif %}
+
+{% if editor %}
+<details class="card ds-rules"><summary>⚙ Rules — warning GPA, carry-over time limit, graduation requirements</summary>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <div class="form-grid">
+      <div class="field"><label>WARNING (First Semester) when the cumulative GPA is below — Full Time</label><input name="warn" value="{{ warn }}" inputmode="decimal"></div>
+      <div class="field"><label>WARNING (First Semester) — Part Time</label><input name="warn_pt" value="{{ warn_pt }}" inputmode="decimal"></div>
+      <div class="field"><label>WITHDRAWN (end of session, Second Semester) when the cumulative GPA is below</label><input name="withdraw" value="{{ withdraw }}" inputmode="decimal"></div>
+      <div class="field"><label>WITHDRAWN when a carry-over is not cleared after (years)</label><input name="years" value="{{ years }}" inputmode="numeric"></div>
+      <div class="field"><label>Registration limits — units per semester (min – max)</label><div class="row" style="gap:.3rem"><input name="tnu_min" value="{{ tnu_min }}" style="width:4.5rem"> – <input name="tnu_max" value="{{ tnu_max }}" style="width:4.5rem"></div></div>
+    </div>
+    <div class="form-grid">
+      <div class="field"><label>H.O.D's name (under the signature)</label><input name="sig_hod" value="{{ sig.hod }}"></div>
+      <div class="field"><label>Dean's name</label><input name="sig_dean" value="{{ sig.dean }}"></div>
+      <div class="field"><label>Rector's name</label><input name="sig_rector" value="{{ sig.rector }}"></div>
+    </div>
+    <table class="al-t" style="max-width:640px"><thead><tr><th>Graduation requirement (units)</th><th>Core</th><th>GNS</th><th>Electives</th></tr></thead><tbody>
+    {% for p in ('ND','HND') %}{% set g = grads[p] %}<tr><td><b>{{ p }}</b> <small class="muted">from the curriculum: {{ g[1].C }} / {{ g[1].G }} / {{ g[1].E }} — type to replace, leave empty to use it</small></td>
+      {% for k in ('C','G','E') %}<td><input name="g_{{ p }}_{{ k }}" value="{{ g[2][k] }}" placeholder="{{ g[1][k] }}" style="width:4.5rem"></td>{% endfor %}</tr>{% endfor %}
+    </tbody></table>
+    <p class="muted" style="font-size:.82rem">Course Status (C core / E elective / G GNS) is set on the Curriculum page.</p>
+    <button class="pbtn" style="--c:#1B6B3A" name="action" value="rules">Save rules</button></form></details>
+{% endif %}
+{% endblock %}

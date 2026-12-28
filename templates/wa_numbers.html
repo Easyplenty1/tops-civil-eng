@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📞 WhatsApp numbers</h1><div class="spacer"></div><a class="btn ghost small" href="{{ url_for('wa_hub') }}">← WhatsApp</a></div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <p style="margin-top:0">With a number saved, a reminder opens that person's chat directly. Type it the usual way (0803 123 4567); the app adds 234 by itself.</p>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Name</th><th>Role</th><th>WhatsApp number</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.full_name }}</td><td>{{ ROLES.get(r.role, r.role) }}</td><td><input name="w_{{ r.id }}" value="{{ r.whatsapp }}" inputmode="tel" style="width:11rem"></td>
+    <td class="small">{% if r.whatsapp %}{{ '✔' if ok(r.whatsapp) else '⚠ check it' }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <button class="btn green" style="margin-top:.6rem">💾 Save</button>
+</form>
+{% endblock %}

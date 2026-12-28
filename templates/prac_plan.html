@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">✏ Numbers of practicals</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('prac_page') }}">← Practical coverage</a></div>
+<div class="card">
+  <p style="margin-top:0">The number of practicals of each course. Where the department has not typed one, the app uses the department's Practical Coverage form or counts the practicals on the NBTE practical pages (each week entry, Revision left out).</p>
+  <form method="post" enctype="multipart/form-data" class="row" style="gap:.5rem;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <b>Fill the numbers from your form:</b> <input type="file" name="form" accept=".docx,.xlsx">
+    <button class="btn small">⬆ Read the form</button>
+    <small class="muted">A Word or Excel Practical Coverage form with the course codes and the total number of practicals.</small>
+  </form>
+</div>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="n" value="{{ rows|length }}">
+<div class="card">
+  <p class="small muted" style="margin-top:0">Type a number, or <b>Nil</b> for no practical. Leave it empty to use the app's figure. Under "What to cover" you can type the practicals, one a line (empty: the list from the NBTE pages).</p>
+  <div class="table-wrap"><table class="al-t">
+    <thead><tr><th>Class</th><th>Code</th><th>Title</th><th>P (hours)</th><th>Now</th><th>Your number</th><th>What to cover</th></tr></thead>
+    <tbody>{% for x in rows %}{% set k = loop.index0 %}
+    <tr><td class="small">{{ x.level }} · {{ x.r.semester }}</td><td class="mono">{{ x.r.code }}<input type="hidden" name="c_{{ k }}" value="{{ x.r.code }}"></td><td>{{ x.r.title }}</td><td class="c">{{ x.r.p if x.r.p is not none else '' }}</td>
+      <td class="small">{% if x.pl.nil %}Nil{% elif x.pl.total %}<b>{{ x.pl.total }}</b>{% else %}not set{% endif %}<br><span class="muted">{% if x.pl['from'] == 'dept' %}typed{% elif x.pl['from'] == 'form' %}department form{% elif x.pl['from'] == 'nbte' %}NBTE pages{% endif %}{% if x.auto_n %} · NBTE count {{ x.auto_n }}{% endif %}</span></td>
+      <td><input name="t_{{ k }}" value="{{ ('Nil' if x.typed.nil else x.typed.total) if x.typed else '' }}" style="width:5rem" placeholder="auto"></td>
+      <td><details><summary class="small">{{ x.pl['items']|length }} listed</summary><textarea name="i_{{ k }}" rows="4" style="min-width:22rem" placeholder="One practical a line">{{ x.typed['items'] if x.typed else '' }}</textarea></details></td></tr>
+    {% endfor %}</tbody></table></div>
+  <button class="btn green" style="margin-top:.6rem">💾 Save</button>
+</div>
+</form>
+{% endblock %}

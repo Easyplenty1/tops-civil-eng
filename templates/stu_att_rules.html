@@ -1,0 +1,12 @@
+{% extends "student_base.html" %}
+{% block title %}Attendance · Student Portal{% endblock %}
+{% block content %}
+<form class="card no-draft sl-card" method="post" action="{{ url_for('stu_live') }}" style="max-width:520px;margin:1rem auto"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2 style="margin-top:0">📍 Attendance</h2>
+  <div class="sl-rules"><b>📜 Attendance rules</b><ol>{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ol>
+    <label class="chk"><input type="checkbox" name="agree" value="1" required> I have read the rules and I agree</label></div>
+  <label class="sl-lab">Code (from the QR — if it has changed, type the code on the board now)</label>
+  <input class="sl-code" name="code" value="{{ code }}" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" required>
+  <button class="btn green sl-btn">✔ Mark me present</button>
+</form>
+{% endblock %}

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% set qs = 'session=' ~ (sel.session|urlencode) ~ '&semester=' ~ (sel.semester|urlencode) ~ '&level=' ~ (sel.level|urlencode) ~ '&programme=' ~ (sel.programme|urlencode) %}
+{% macro table() %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th rowspan="2" class="c">S/N</th><th rowspan="2">Matric No</th><th rowspan="2">Name</th>
+      {% for c in courses %}<th colspan="2" class="c" title="{{ c.title }}">{{ c.code }}<br><small style="color:inherit">{{ c.units }} unit{{ 's' if c.units != 1 }}</small></th>{% endfor %}
+      <th rowspan="2" class="c">TNU</th><th rowspan="2" class="c">TCP</th><th rowspan="2" class="c">GPA</th><th rowspan="2">Remark</th></tr>
+    <tr>{% for c in courses %}<th class="c">Sc</th><th class="c">Gr</th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+  {% for st in students %}
+    <tr><td class="c">{{ loop.index }}</td><td>{{ st.matric }}</td><td style="white-space:nowrap">{{ st.name }}</td>
+      {% for c in courses %}{% set cell = st.cells.get(c.id) %}
+        <td class="num">{{ (cell.total if cell.total is not none else 'ABS') if cell else '' }}</td>
+        <td class="c {{ 'grade-F' if cell and cell.grade=='F' }}">{{ cell.grade if cell else '' }}</td>
+      {% endfor %}
+      <td class="num">{{ st.tnu }}</td><td class="num">{{ '%.2f'|format(st.tcp) }}</td><td class="num"><b>{{ '%.2f'|format(st.gpa) }}</b></td>
+      <td style="font-size:.8rem{{ ';color:var(--red)' if st.failed }}">{{ st.remark }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% block page %}
+{% if printing %}
+<!-- print view -->
+<div class="no-print row"><button class="btn green" onclick="window.print()">Print / Save as PDF</button>
+  <a class="btn ghost" href="{{ url_for('broadsheet') }}?{{ qs }}">Back</a>
+  <span class="muted">Tip: choose Landscape in the print dialog.</span></div>
+<div class="print-page" style="max-width:none">
+  <div class="print-head">
+    {% if has_logo %}<img src="{{ url_for('logo', v=logo_v()) }}" alt="">{% endif %}
+    <div class="t"><b>{{ inst }}</b>{{ faculty }}<br>{{ dept }}<br>
+      <b style="font-size:1rem">Broadsheet — {{ sel.level }}{% if sel.programme %} ({{ sel.programme }}){% endif %}, {{ sel.semester }} Semester {{ sel.session }}</b></div>
+  </div>
+  {{ table() }}
+  <p style="font-size:.85rem">Students: {{ summary.students }} · Passed all: {{ summary.clean }} · Average GPA: {{ summary.avg_gpa }}</p>
+  <div class="sig-row"><div class="sig"><div style="height:40px"></div><div class="ln">Examiner</div></div><div class="sig"><div style="height:40px"></div><div class="ln">Head of Department</div></div></div>
+</div>
+<style>@media print{ @page{ size: A4 landscape; margin: 8mm; } }</style>
+{% else %}
+{{ super() }}
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<h1>Broadsheet &amp; GPA</h1>
+<div class="flash ok">📜 For the <b>official Semester Detail Result Sheet</b> (the AB paper layout, PDF / Word / Excel) use <a href="{{ url_for('detail_sheet') }}"><b>Detail Result Sheet</b></a>.</div>
+<form class="card" method="get">
+  <div class="form-grid">
+    <div class="field"><label>Session</label><select name="session">{% for x in ch.sessions %}<option {{ 'selected' if sel.session==x }}>{{ x }}</option>{% else %}<option value="">—</option>{% endfor %}</select></div>
+    <div class="field"><label>Semester</label><select name="semester">{% for x in semesters %}<option {{ 'selected' if sel.semester==x }}>{{ x }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Level</label><select name="level">{% for x in ch.levels %}<option {{ 'selected' if sel.level==x }}>{{ x }}</option>{% else %}<option value="">—</option>{% endfor %}</select></div>
+    <div class="field"><label>Programme</label><select name="programme"><option value="">All</option>{% for x in ch.programmes %}<option {{ 'selected' if sel.programme==x }}>{{ x }}</option>{% endfor %}</select></div>
+  </div>
+  <button class="btn green">Show broadsheet</button>
+  <p class="muted" style="margin:.6rem 0 0">Only <b>approved</b> sheets are collated here.</p>
+</form>
+
+{% if courses %}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ courses|length }}</b><span>Courses</span></div>
+  <div class="stat blue"><b>{{ summary.students }}</b><span>Students</span></div>
+  <div class="stat"><b>{{ summary.clean }}</b><span>Passed all courses</span></div>
+  <div class="stat gold"><b>{{ summary.avg_gpa }}</b><span>Average GPA</span></div>
+</div>
+<div class="row" style="margin-bottom:.75rem">
+  <a class="btn ghost small" href="{{ url_for('broadsheet') }}?{{ qs }}&print=1" target="_blank">Print / PDF</a>
+  <a class="btn ghost small" href="{{ url_for('broadsheet_export', fmt='pdf') }}?{{ qs }}">PDF</a>
+  <a class="btn ghost small" href="{{ url_for('broadsheet_export', fmt='docx') }}?{{ qs }}">Word</a>
+  <a class="btn ghost small" href="{{ url_for('broadsheet_excel') }}?{{ qs }}">Excel</a>
+</div>
+{{ table() }}
+{% else %}
+<div class="card"><p class="muted" style="margin:0">No approved sheets for this selection yet.</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">🧪 {{ code }} practicals</h1><div class="spacer"></div>
+  {% if editor %}<a class="btn ghost small" href="{{ url_for('prac_page', session=ses, semester=sem) }}">← Practical coverage</a>{% else %}<a class="btn ghost small" href="{{ url_for('dashboard') }}">← Dashboard</a>{% endif %}</div>
+<div class="card">
+  <p style="margin-top:0"><b>{{ row.title if row else code }}</b>{% if row %} · {{ row.cls }} · {{ row.semester }} semester{% endif %} · {{ sem }} semester {{ ses }}</p>
+  {% if pl.nil %}<p style="margin:0">This course has <b>no practical</b> (Nil) in the curriculum.</p>
+  {% elif pl.total %}<p style="margin:0">Number of practicals to cover: <b style="font-size:1.25rem">{{ pl.total }}</b>
+    <small class="muted">({% if pl['from'] == 'dept' %}set by the department{% elif pl['from'] == 'form' %}from the department's Practical Coverage form{% else %}counted from the NBTE curriculum{% endif %})</small></p>
+  {% else %}<p style="margin:0">The number of practicals of this course has not been set yet. The HOD or Examiner sets it on the Practical coverage page.</p>{% endif %}
+</div>
+
+{% if pl.total %}
+<div class="card">
+  <h2 style="margin-top:0">Practicals carried out</h2>
+  <form method="post" action="{{ url_for('prac_enter') }}" class="row" style="gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ code }}">
+    <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <div class="field"><label>Number carried out (0 to {{ pl.total }})</label><input name="done" value="{{ d.done if d else '' }}" inputmode="numeric" style="width:7rem"></div>
+    <div class="field" style="flex:1;min-width:14rem"><label>Note (optional)</label><input name="note" value="{{ d.note if d else '' }}" placeholder="For example: practical 6 done with the HND II class"></div>
+    <button class="btn green">💾 Save</button>
+  </form>
+  {% if d %}<p class="small muted" style="margin:.5rem 0 0">Saved: {{ d.done }} of {{ pl.total }} = <b>{{ pc }}%</b>, by {{ d.by_name or 'the lecturer' }} on {{ d.at[:16] }}.</p>{% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">What to cover</h2>
+  {% if pl['items'] %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>#</th>{% if pl['items'][0].weeks %}<th>Week(s)</th>{% endif %}<th>Practical</th></tr></thead><tbody>
+  {% for it in pl['items'] %}<tr><td class="c">{{ loop.index }}</td>{% if pl['items'][0].weeks %}<td class="c">{{ it.weeks }}</td>{% endif %}<td>{{ it.text or '(see the practical pages)' }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">No list of practicals was found for this course.</p>{% endif %}
+  {% if row and pl.pages %}<p style="margin-bottom:0"><a class="btn small" href="{{ url_for('course_content', cid=row.id, part='practical') }}" target="_blank">📄 Open the practical pages of the NBTE curriculum (PDF)</a>
+    <a class="btn small wa-b" href="{{ url_for('wa_send', k='outline', cid=row.id) }}">📲 WhatsApp the course outline to the class</a></p>{% endif %}
+</div>
+{% endblock %}

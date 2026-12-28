@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📱 Phone app</h1></div>
+<div class="card">
+  <p style="margin-top:0">Use the app on your Android phone, even <b>without a connection</b>: prepare results, enter your practicals, answer requests and use the AI with your own key. Everything waits in the phone's <b>Outbox</b> and is sent here by itself as soon as the phone is on the department WiFi or this PC's hotspot.</p>
+  <ol style="padding-left:1.2rem;margin:0">
+    <li><b>Android app (APK):</b> install the TOPS app file the department shares, open it and type one of the addresses below (or scan the code).</li>
+    <li><b>Or in Chrome:</b> open the address below{% if secure %} (for working offline use the secure one: <b>{{ secure }}</b>){% endif %}, then Chrome menu, <b>Install app</b> (or Add to Home screen).</li>
+    <li>Sign in with your usual username and password, and choose a 4 digit PIN for the phone.</li>
+  </ol>
+</div>
+<div class="grid g2">
+{% for a in addrs %}
+  <div class="card" style="text-align:center">
+    <b>{{ a.label }}</b><div class="mono" style="font-size:1.1rem;margin:.3rem 0">{{ a.url }}</div>
+    {% if a.qr %}<div style="max-width:190px;margin:0 auto">{{ a.qr|safe }}</div>{% endif %}
+    <p class="small muted" style="margin:.3rem 0 0">{{ a.note }}</p>
+  </div>
+{% endfor %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">My phones</h2>
+  {% if devs %}<div class="table-wrap"><table class="al-t"><thead><tr><th>Phone</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead><tbody>
+  {% for d in devs %}<tr><td>{{ d.device }}</td><td class="small">{{ d.created_at[:16] }}</td><td class="small">{{ d.last_at[:16] }}</td>
+    <td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="out"><input type="hidden" name="t" value="{{ d.t }}"><button class="btn small ghost" onclick="return confirm('Sign this phone out? It must sign in again.')">Sign it out</button></form></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted" style="margin-bottom:0">Lost a phone? Sign it out here, and change your AI key if you added one.</p>
+  {% else %}<p style="margin:0" class="muted">No phone has signed in yet.</p>{% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">From my phone</h2>
+  {% if drafts %}<div class="table-wrap"><table class="al-t"><thead><tr><th>Draft</th><th>When</th><th>Download</th><th></th></tr></thead><tbody>
+  {% for d in drafts %}<tr><td><b>{{ d.course }}</b> {{ d.title }}<br><small class="muted">{{ kinds.get(d.kind, '') }} · {{ d.text|length }} characters</small></td><td class="small">{{ d.at[:16] }}</td>
+    <td><a class="btn small ghost" href="{{ url_for('phone_draft', did=d.id, fmt='pdf') }}">PDF</a> <a class="btn small ghost" href="{{ url_for('phone_draft', did=d.id, fmt='docx') }}">Word</a> <a class="btn small ghost" href="{{ url_for('phone_draft', did=d.id, fmt='xlsx') }}">Excel</a></td>
+    <td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="del"><input type="hidden" name="id" value="{{ d.id }}"><button class="btn small ghost" onclick="return confirm('Remove this draft?')">Remove</button></form></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p style="margin:0" class="muted">AI questions, marking guides and lecture notes you send from the phone appear here.</p>{% endif %}
+</div>
+{% endblock %}

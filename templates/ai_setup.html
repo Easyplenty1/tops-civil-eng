@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>✨ AI for questions</h1>
+<p class="muted">Lecturers can have objective questions, theory questions and full marking guides written by an online AI from their notes or the course topics. Only the text of the notes / topics is sent, never anything about students. Everything comes back into Exam Questions for the lecturer to check and edit. It works when this PC has internet.</p>
+<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save">
+  <h2>Services and keys</h2>
+  <div class="field" style="max-width:24rem"><label>Use first</label><select name="provider">{% for p in prov %}<option value="{{ p.p }}" {{ 'selected' if p.p == first }}>{{ p.name }}{{ '' if p.has else ' (no key yet)' }}</option>{% endfor %}</select></div>
+  <p class="small muted" style="margin-top:-.3rem">If it fails (no internet on its side, the free limit used up), the next service that has a key is tried.</p>
+  <div class="grid g3">
+  {% for p in prov %}<div class="card" style="margin:0">
+    <h3 style="margin-top:0">{{ p.name }}{% if p.p == 'gemini' %} <span class="tag ok">free allowance</span>{% else %} <span class="tag">paid</span>{% endif %}</h3>
+    <div class="field"><label>Key {% if p.has %}<span class="small muted">(saved: {{ p.masked }})</span>{% endif %}</label><input type="password" name="key_{{ p.p }}" autocomplete="new-password" placeholder="{{ 'leave empty to keep it' if p.has else 'paste the key' }}"></div>
+    <div class="field"><label>Model</label>{% if p.models %}<select name="model_{{ p.p }}">{% for m in p.models %}<option {{ 'selected' if m == p.model }}>{{ m }}</option>{% endfor %}</select>{% else %}<input type="text" name="model_{{ p.p }}" value="{{ p.model }}">{% endif %}</div>
+    {% if p.has %}<label class="small"><input type="checkbox" name="remove_{{ p.p }}" value="1"> remove this key</label>{% endif %}
+    <p class="small muted">{% if p.p == 'gemini' %}Get it free: <b>aistudio.google.com</b> → Get API key → Create API key.{% elif p.p == 'claude' %}<b>console.anthropic.com</b> → API keys (buy credit first).{% else %}<b>platform.openai.com</b> → API keys (buy credit first).{% endif %}</p>
+  </div>{% endfor %}
+  </div>
+  <h3 style="margin-bottom:.3rem">🎨 Realistic pictures (AI in class)</h3>
+  <p class="small muted" style="margin-top:0">Labelled diagrams work with any key above (free with Gemini). Photo-like pictures need a paid image service: Gemini with billing turned on, or OpenAI.</p>
+  <div class="grid g2"><div class="field"><label>Pictures by</label><select name="image_provider"><option value="">None (diagrams only)</option><option value="gemini" {{ 'selected' if img_p == 'gemini' }}>Google Gemini (billing on)</option><option value="openai" {{ 'selected' if img_p == 'openai' }}>OpenAI</option></select></div>
+  <div class="field"><label>Picture model</label>{% set im = imods.get(img_p) or [] %}{% if im %}<select name="image_model">{% for m in im %}<option {{ 'selected' if m == img_m }}>{{ m }}</option>{% endfor %}</select>{% else %}<input type="text" name="image_model" value="{{ img_m }}" placeholder="press Test to find it"></div>{% endif %}{% if im %}</div>{% endif %}</div>
+  <button class="btn green" style="margin-top:.8rem">Save</button>
+</form>
+<div class="card"><h2>Test</h2>
+  <p class="small muted" style="margin-top:0">Test asks the service which models your key can use, picks a good one (you can change it above), and sends a tiny question.</p>
+  {% for p in prov %}{% if p.has %}<form method="post" style="display:inline" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳ Testing… (up to 2 minutes)'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="test"><input type="hidden" name="p" value="{{ p.p }}"><button class="btn ghost">Test {{ p.name }}</button></form> {% endif %}{% endfor %}
+  {% if not prov|selectattr('has')|list %}<p class="muted">Add a key first (Gemini is free).</p>{% endif %}
+</div>
+<div class="card"><h2>Who may use it</h2>
+  <p class="small muted" style="margin-top:0">Every staff member may, unless you turn it off for him.</p>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Dept</th><th>Role</th><th>AI</th></tr></thead><tbody>
+  {% for s in staff %}<tr><td>{{ s.full_name }}</td><td>{{ s.dept }}</td><td>{{ s.role }}</td><td>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="block"><input type="hidden" name="username" value="{{ s.username }}">
+    {% if s.username in blocked %}<button class="btn ghost small">🚫 off · turn on</button>{% else %}<button class="btn ghost small">✔ on · turn off</button>{% endif %}</form></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<div class="card"><h2>Last uses</h2>
+  {% if logs %}<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Who</th><th>Course</th><th>Kind</th><th>Service</th><th>Result</th></tr></thead><tbody>
+  {% for l in logs %}<tr><td class="small">{{ l.at }}</td><td>{{ l.username }}</td><td>{{ l.course }}</td><td>{{ l.kind }}</td><td class="small">{{ l.provider }} {{ l.model }}</td><td>{% if l.ok %}<span class="tag ok">{{ l.made }} made</span>{% else %}<span class="tag warn">failed</span> <span class="small muted">{{ l.error[:100] }}</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">Not used yet.</p>{% endif %}
+</div>
+{% endblock %}

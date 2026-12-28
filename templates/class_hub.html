@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1e3a8a,#3b82f6)">📚</span><div><h1>Materials &amp; assignments</h1>
+    <p>Give your classes notes and assignments in their portal. Only the students on the class list see them.</p></div></div>
+</div>
+{% macro pick() %}
+  <div class="field"><label>Course</label><select name="pick" class="lv-pick">
+    {% for c in my %}<option value='{{ c|tojson }}'>{{ c.code }} {{ c.title }} · {{ c.level or c.cls }} · {{ c.semester }} {{ c.session }}</option>{% endfor %}
+    <option value="">✎ Another course (type it below)</option></select></div>
+  <div class="lv-other" {{ 'hidden' if my }}>
+    <div class="form-grid">
+      <div class="field"><label>Course code</label><input name="code" placeholder="CEC 413"></div>
+      <div class="field"><label>Title</label><input name="title" placeholder="Highway Engineering"></div>
+      <div class="field"><label>Level</label><select name="level">{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Semester</label><select name="semester"><option>First</option><option>Second</option></select></div>
+      <div class="field"><label>Session</label><input name="session" value="{{ ses_now }}"></div>
+    </div></div>
+  <div class="field"><label>Programme</label><select name="programme"><option value="">All</option><option>Full Time</option><option>Part Time</option></select></div>
+{% endmacro %}
+<div class="grid g2">
+  {% if feat('materials') %}<form class="card no-draft" method="post" action="{{ url_for('mat_add') }}" enctype="multipart/form-data" id="mat"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 style="margin-top:0">📚 Upload materials</h2>
+    {{ pick() }}
+    <div class="field"><label>Title <small class="muted">(e.g. Week 3 — Geometric design)</small></label><input name="title" maxlength="150"></div>
+    <div class="field"><label>File(s) <small class="muted">PDF, Word, PowerPoint, Excel, pictures, ZIP, DWG · max 30 MB each</small></label><input type="file" name="file" multiple required></div>
+    <button class="btn green">⬆ Upload</button>
+  </form>{% endif %}
+  {% if feat('assign') %}<form class="card no-draft" method="post" action="{{ url_for('asg_new') }}" enctype="multipart/form-data" id="asg"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 style="margin-top:0">📝 New assignment</h2>
+    {{ pick() }}
+    <div class="field"><label>Title</label><input name="title" maxlength="150" required placeholder="Assignment 1 — Design a vertical curve"></div>
+    <div class="field"><label>What to do</label><textarea name="details" rows="3"></textarea></div>
+    <div class="form-grid">
+      <div class="field"><label>Due date</label><input type="date" name="due_on" required min="{{ today }}"></div>
+      <div class="field"><label>Time</label><input type="time" name="due_time" value="23:59"></div>
+      <div class="field"><label>Mark out of</label><input type="number" name="out_of" value="10" min="1" max="100" step="0.5"></div>
+    </div>
+    <div class="field"><label>Attachment <small class="muted">(optional — question paper, drawing…)</small></label><input type="file" name="file"></div>
+    <label class="chk"><input type="checkbox" name="allow_late"> Accept work after the due date (marked “late”)</label>
+    <button class="btn green" style="margin-top:.5rem">＋ Set assignment</button>
+  </form>{% endif %}
+</div>
+{% if feat('assign') %}
+<div class="card">
+  <h2 style="margin-top:0">📝 My assignments</h2>
+  {% for k, lst in groups.items() %}<div class="lv-course"><div><b>{{ k[0] }}</b> · {{ k[3] }}{% if k[4] %} · {{ k[4] }}{% endif %} · {{ k[2] }} {{ k[1] }} <span class="muted">— {{ lst|length }} assignment{{ 's' if lst|length != 1 }}</span></div>
+    <a class="btn small gold" href="{{ url_for('asg_summary', code=k[0], session=k[1], semester=k[2], level=k[3], programme=k[4]) }}">📊 Average → CA</a></div>
+    <ul class="list">{% for a in lst %}<li><div class="grow"><b>{{ a.title }}</b>{% if a.closed %} <span class="pill DRAFT">closed</span>{% elif a.passed %} <span class="pill DRAFT">due date passed</span>{% else %} <span class="pill APPROVED">open</span>{% endif %}<br>
+      <small class="muted">due {{ a.due_at|nice_due }} · out of {{ '%g'|format(a.out_of) }} · {{ a.n }} submitted{% if a.unmarked %} · <b>{{ a.unmarked }} not marked</b>{% endif %}</small></div>
+      <a class="btn small green" href="{{ url_for('asg_view', aid=a.id) }}">Open</a></li>{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">No assignment yet.</p>{% endfor %}
+</div>{% endif %}
+{% if feat('materials') %}
+<div class="card">
+  <div class="card-head" style="margin-bottom:.5rem"><h2 style="margin:0">📚 My materials</h2><div class="spacer"></div>
+    <a class="btn small ghost" href="{{ url_for('mat_guide') }}">❓ How to make questions from your notes</a></div>
+  {% if mats %}<div class="table-wrap"><table class="al-t"><thead><tr><th>Title</th><th>Course</th><th>File</th><th class="c">Downloads</th><th></th></tr></thead><tbody>
+  {% for m in mats %}<tr><td><b>{{ m.title }}</b><br><small class="muted">{{ m.at[:10] }}</small></td><td>{{ m.code }} · {{ m.level }}{% if m.programme %} · {{ m.programme }}{% endif %}<br><small class="muted">{{ m.semester }} {{ m.session }}</small></td>
+    <td><small>{{ m.fname }} · {{ m.size|fsize }}</small>
+      {% if m.readable %}<div class="mk-q">
+        {% if live_on %}<a class="btn small gold" href="{{ url_for('mat_view', mid=m.id) }}#test" title="Objective + fill in the gap, with the answers">✍ Test</a>{% endif %}
+        <a class="btn small gold" href="{{ url_for('mat_exam', mid=m.id, kind='cbt') }}" title="Excel, TRUE in column C">🖥 CBT</a>
+        <a class="btn small gold" href="{{ url_for('mat_exam', mid=m.id, kind='theory') }}" title="Questions + marking guide and solutions">📝 Theory</a></div>
+      {% elif m.fname.lower().endswith(('.pdf', '.docx', '.pptx')) %}<div class="muted" style="font-size:.75rem">No text in this file (scanned?) — upload the typed copy to make questions.</div>{% endif %}</td><td class="c">{{ m.downloads }}</td>
+    <td style="white-space:nowrap"><a class="btn small ghost" href="{{ url_for('mat_file', mid=m.id) }}">⬇</a>
+      <form method="post" action="{{ url_for('mat_delete', mid=m.id) }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost" onclick="return confirm('Delete this file? Students will no longer see it.')">🗑</button></form></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="margin:0">Nothing uploaded yet.</p>{% endif %}
+</div>{% endif %}
+<style>.mk-q{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.35rem}.mk-q .btn{padding:.2rem .55rem;font-size:.78rem}</style>
+<script>
+document.querySelectorAll('form').forEach(function (f) {
+  var p = f.querySelector('.lv-pick'), o = f.querySelector('.lv-other'); if (!p) return;
+  function sh() { o.hidden = p.value !== ''; } p.addEventListener('change', sh); sh();
+});
+</script>
+{% endblock %}

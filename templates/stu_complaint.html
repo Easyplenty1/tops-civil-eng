@@ -1,0 +1,11 @@
+{% extends "student_base.html" %}
+{% block content %}
+{% set hide_ad = true %}
+<div class="card-head"><h1>⚑ {{ c.code }} <small class="muted">{{ c.semester }} {{ c.session }}</small></h1><div class="spacer"></div>
+  <span class="cp-st {{ c.status }}">{{ ST[c.status] }}</span> <a class="btn ghost small" href="{{ url_for('stu_complain_list') }}">All my complaints</a></div>
+<p class="muted">Score when you complained: <b>{{ c.score or 'ABS' }}</b>{% if c.grade %} ({{ c.grade }}){% endif %}. If it is corrected, the new score shows in My results.</p>
+<div class="card">{% include "_cp_thread.html" %}
+{% if c.status != 'SOLVED' %}<form method="post" class="cp-reply"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="body" rows="2" maxlength="1500" placeholder="Add something…" required></textarea><button class="btn green">Send</button></form>
+{% else %}<p class="muted" style="margin:.6rem 0 0">✅ Solved. If you still have a problem, see your lecturer or the HOD.</p>{% endif %}</div>
+{% endblock %}

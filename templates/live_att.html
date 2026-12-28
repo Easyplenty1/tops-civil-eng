@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>📍 {{ a.code }} {{ a.title }} <small class="muted">· {{ a.level }}{% if a.programme %} · {{ a.programme }}{% endif %}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('live_hub') }}">← Live class</a></div>
+<div class="lv-att" id="lv-att">
+  <div class="lv-code card" id="lv-codebox">
+    <div class="muted" style="font-weight:800" id="lv-say">Type this code on your phone</div>
+    <div class="lv-big" id="lv-code">····</div>
+    <div class="lv-timer"><div id="lv-bar"></div></div><small class="muted" id="lv-left"></small>
+    <img id="lv-qr" alt="QR" style="width:190px;margin-top:.6rem"><div><small class="muted">or scan the QR · Student portal → 📍 Attendance</small></div>
+    <button type="button" class="btn ghost small" style="margin-top:.6rem" onclick="var b=document.getElementById('lv-codebox');(b.requestFullscreen||b.webkitRequestFullscreen).call(b)">⤢ Full screen</button>
+  </div>
+  <div class="card">
+    <div class="lv-pa"><div class="lv-p"><b id="lv-n">0</b><span>Present</span></div><div class="lv-a"><b id="lv-ab">0</b><span>Absent</span></div>
+      <div><b id="lv-t">0</b><span>On the list</span></div><div><b id="lv-pc">0%</b><span>Present %</span></div></div>
+    <div class="muted" style="font-size:.78rem;margin:-.2rem 0 .5rem">{{ 'Only the students on the list of ' ~ a.code ~ ' · ' ~ a.level ~ ' can mark — the class, its rerunners and the students you added.' if a.who == 'list' else 'Anyone with the code can mark (Who can join: anyone).' }}</div>
+    <div id="lv-ref" class="lv-ref" hidden></div>
+    <div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="al-t"><thead><tr><th>Matric</th><th>Name</th><th>Present</th></tr></thead><tbody id="lv-rows"></tbody></table></div>
+    <div class="row" style="gap:.5rem;margin-top:.7rem">
+      {% if not a.closed_at %}<form method="post" action="{{ url_for('live_att_close', aid=a.id) }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn red">■ Close attendance</button></form>{% endif %}
+      <a class="btn ghost" href="{{ url_for('live_att_record', code=a.code, session=a.session, semester=a.semester, level=a.level, programme=a.programme) }}">📋 Record</a>
+      <form method="post" action="{{ url_for('live_att_delete', aid=a.id) }}" class="no-draft" onsubmit="return confirm('Delete this attendance?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">🗑 Delete</button></form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var admitUrl = '';
+  document.getElementById('lv-ref').addEventListener('click', function (e) {
+    var m = e.target.dataset.admit; if (!m) return; var f = new FormData(); f.append('csrf', csrf); f.append('matric', m);
+    fetch(admitUrl, {method: 'POST', body: f, headers: {'X-Requested-With': 'fetch'}}).then(load);
+  });
+  var csrf = {{ csrf|tojson }}, st = {{ url_for('live_att_state', aid=a.id)|tojson }}, tick = {{ url_for('live_att_tick', aid=a.id)|tojson }}, lastQr = '';
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function load() {
+    fetch(st, {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
+      document.getElementById('lv-code').textContent = d.open ? d.code : 'CLOSED';
+      document.getElementById('lv-say').textContent = d.open ? 'Type this code on your phone' : 'Attendance is closed';
+      document.getElementById('lv-left').textContent = d.open ? 'new code in ' + d.left + ' s' : '';
+      document.getElementById('lv-bar').style.width = d.open ? (100 * d.left / 30) + '%' : '0';
+      var q = document.getElementById('lv-qr'); if (d.qr && d.qr !== lastQr) { q.src = d.qr; lastQr = d.qr; } q.hidden = !d.open;
+      document.getElementById('lv-n').textContent = d.present; document.getElementById('lv-t').textContent = d.total;
+      document.getElementById('lv-ab').textContent = d.absent;
+      document.getElementById('lv-pc').textContent = d.total ? Math.round(100 * d.present / d.total) + '%' : '—';
+      var rf = document.getElementById('lv-ref'); rf.hidden = !(d.refused && d.refused.length);
+      rf.innerHTML = '<b>⛔ ' + (d.refused || []).length + ' student(s) not on the list tried to mark:</b> ' + (d.refused || []).map(function (r) {
+        return '<span class="lv-rf">' + esc(r.matric) + ' ' + esc(r.name) + ' <button type="button" class="btn small ghost" data-admit="' + esc(r.matric) + '">✓ Admit</button></span>';
+      }).join(' '); admitUrl = d.admit;
+      document.getElementById('lv-rows').innerHTML = d.rows.map(function (r) {
+        var p = r.at ? '<span class="pill APPROVED">' + (r.how === 'hand' ? '✋ by you' : '✅ ' + r.at) + '</span>' : '<span class="pill">— absent</span>';
+        var tag = {rerun: ' <span class="tag rr">RERUN</span>', service: ' <small class="muted">service list</small>', added: ' <small class="muted">added</small>', admitted: ' <small class="muted">admitted</small>'}[r.kind] || '';
+        return '<tr class="' + (r.at ? '' : 'lv-abs') + '"><td>' + esc(r.matric) + tag + (r.extra ? ' <small class="muted">not on list</small>' : '') + '</td><td>' + esc(r.name) + '</td><td>' + p +
+          ' <label class="lv-tick"><input type="checkbox" data-m="' + esc(r.matric) + '" data-n="' + esc(r.name) + '"' + (r.at ? ' checked' : '') + '> tick</label></td></tr>';
+      }).join('');
+    }).catch(function () {});
+  }
+  document.getElementById('lv-rows').addEventListener('change', function (e) {
+    var b = e.target; if (!b.dataset.m) return; var f = new FormData();
+    f.append('csrf', csrf); f.append('matric', b.dataset.m); f.append('name', b.dataset.n); f.append('on', b.checked ? '1' : '0');
+    fetch(tick, {method: 'POST', body: f}).then(load);
+  });
+  load(); setInterval(load, 2000);
+})();
+</script>
+<style>
+.lv-pa{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-bottom:.6rem}
+.lv-pa>div{background:#f1f5f9;border-radius:10px;padding:.45rem;text-align:center}.lv-pa b{display:block;font-size:1.5rem}
+.lv-pa span{font-size:.72rem;color:#64748b;font-weight:700}.lv-pa .lv-p{background:#dcfce7}.lv-pa .lv-a{background:#fee2e2}
+.lv-ref{background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:.5rem .6rem;margin-bottom:.6rem;font-size:.85rem}
+.lv-rf{display:inline-flex;gap:.3rem;align-items:center;margin:.2rem .4rem 0 0}.lv-abs td{color:#991b1b}
+</style>
+{% endblock %}

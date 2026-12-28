@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='katex/katex.min.css') }}">{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+  <h1 style="margin:0">📘 {{ n.title }}</h1><a class="btn ghost small" href="{{ url_for('notes_home') }}">← My lecture notes</a>
+</div>
+<p class="muted small">{{ n.cls or n.level }} · {{ n.semester }} Semester {{ n.session }}{% if n.status == 'published' %} · <b>📚 published {{ (n.published_at or '')[:16] }}</b>{% endif %}</p>
+{% set done = ps|selectattr('status', 'equalto', 'done')|list|length %}
+<div class="card note-bar" id="note-bar">
+  <div><b id="nb-count">{{ done }} of {{ ps|length }}</b> topics written · <span id="nb-msg" class="muted">{{ n.job_msg }}</span>
+    <div class="nb-progress"><span id="nb-fill" style="width:{{ (100 * done / (ps|length or 1))|round }}%"></span></div></div>
+  {% if own %}<div class="row" style="gap:.4rem;flex-wrap:wrap">
+    {% if running %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="stop"><button class="btn ghost small">⏸ Stop</button></form>
+    {% elif done < ps|length %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="continue"><button class="btn green small">▶ Continue writing</button></form>{% endif %}
+    {% if done %}<a class="btn ghost small" href="{{ url_for('note_print', nid=n.id) }}" target="_blank">🖨 Print view</a>
+    {% if browser %}<a class="btn ghost small" href="{{ url_for('note_pdf', nid=n.id) }}">⬇ PDF</a>{% endif %}
+    <a class="btn ghost small" href="{{ url_for('note_docx', nid=n.id) }}">⬇ Word</a>
+    {% if browser %}<form method="post" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳ Making the PDF…'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="publish"><button class="btn gold small">📚 {{ 'Publish again' if n.status == 'published' else 'Publish to students' }}</button></form>{% endif %}{% endif %}
+  </div>{% endif %}
+</div>
+{% if done and not browser %}<p class="flash warn small">Microsoft Edge or Chrome was not found on this PC, so the app cannot make the PDF itself: open 🖨 Print view and choose "Save as PDF".</p>{% endif %}
+<div class="note-toc card"><b>Topics</b> {% for p in ps %}<a href="#t{{ p.pos }}" class="nt-{{ p.status }}">{{ p.pos }}{% if p.week %} · W{{ p.week }}{% endif %}{% if p.checked %} ✔{% endif %}</a>{% endfor %}</div>
+{% for p in ps %}
+<div class="card note-part" id="t{{ p.pos }}">
+  <div class="np-head"><span class="tag">{{ p.pos }}</span> <span class="muted small">{{ p.label }}</span>
+    {% if p.status == 'done' %}{% if p.checked %}<span class="tag ok">✔ checked</span>{% else %}<span class="tag warn">not yet checked</span>{% endif %}{% elif p.status == 'writing' %}<span class="tag">⏳ writing…</span>{% elif p.status == 'error' %}<span class="tag warn">not written</span>{% else %}<span class="tag">waiting</span>{% endif %}</div>
+  {% if p.status in ('wait', 'writing', 'error') and not p.body %}
+    <p><b>{{ p.go }} {{ p.go_title }}</b></p><p class="small muted">{{ p.outcomes_l|join(' · ') }}</p>
+    {% if p.status == 'error' %}<p class="flash warn small">{{ p.error }}</p>{% if own %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="retry"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn green small">↻ Try this topic again</button></form>{% endif %}{% endif %}
+  {% else %}
+    <div class="note-body">{{ p.html|safe }}</div>
+    {% for f in p.figs_l %}{% if f.error %}<p class="flash warn small">Diagram {{ loop.index }} could not be drawn: {{ f.error }}</p>{% endif %}{% endfor %}
+    {% if own %}<details class="np-tools"><summary>✏ Edit · 🔄 Rewrite · 🎨 Redraw · move</summary>
+      <form method="post" class="row" style="gap:.4rem;flex-wrap:wrap;margin:.5rem 0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="check"><input type="hidden" name="pid" value="{{ p.id }}"><input type="hidden" name="pos" value="{{ p.pos }}"><button class="btn {{ 'ghost' if p.checked else 'green' }} small">{{ '✔ Checked (undo)' if p.checked else '✔ I have checked this topic' }}</button></form>
+      <form method="post" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳ Rewriting…'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="rewrite"><input type="hidden" name="pid" value="{{ p.id }}">
+        <div class="field" style="margin:.3rem 0"><label>🔄 Ask the AI to change this topic</label><input type="text" name="fix" required placeholder="e.g. simpler English; add another worked example on R = 300 m; more on drainage"></div><button class="btn ghost small">🔄 Rewrite</button></form>
+      {% for f in p.figs_l %}<form method="post" class="row" style="gap:.4rem;margin:.4rem 0" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="redraw"><input type="hidden" name="pid" value="{{ p.id }}"><input type="hidden" name="fig" value="{{ loop.index }}">
+        <input type="text" name="fix" placeholder="🎨 Diagram {{ loop.index }}: what to change (bigger labels, add …)" style="flex:1"><button class="btn ghost small">🎨 Redraw {{ loop.index }}</button></form>{% endfor %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save"><input type="hidden" name="pid" value="{{ p.id }}"><input type="hidden" name="pos" value="{{ p.pos }}">
+        <div class="field" style="margin:.4rem 0"><label>✏ Edit the text yourself <span class="small muted">(## title, ### sub-heading, maths \( … \) and \[ … \], [[FIG 1]] = diagram 1)</span></label><textarea name="body" rows="14" class="mono">{{ p.body }}</textarea></div><button class="btn green small">Save</button></form>
+      <div class="row" style="gap:.4rem;margin-top:.5rem">
+        <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="move"><input type="hidden" name="dir" value="up"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn ghost small">↑ Move up</button></form>
+        <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="move"><input type="hidden" name="dir" value="down"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn ghost small">↓ Move down</button></form>
+        <form method="post" onsubmit="return confirm('Remove this topic from the notes?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete_part"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn ghost small">🗑 Remove topic</button></form>
+      </div>
+    </details>{% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+{% if own %}<div class="card"><form method="post" class="row" style="gap:.5rem;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="title"><input type="text" name="title" value="{{ n.title }}" style="flex:1;min-width:18rem"><button class="btn ghost small">Rename</button></form>
+  <form method="post" style="margin-top:.6rem" onsubmit="return confirm('Delete these notes? A PDF already published stays in Materials.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete"><button class="btn ghost small">🗑 Delete these notes</button></form></div>{% endif %}
+<script src="{{ url_for('static', filename='katex/katex.min.js') }}"></script>
+<script src="{{ url_for('static', filename='katex/contrib/auto-render.min.js') }}"></script>
+<script>
+document.querySelectorAll('.note-body').forEach(function (el) {
+  renderMathInElement(el, {delimiters: [{left: '\\[', right: '\\]', display: true}, {left: '\\(', right: '\\)', display: false}], throwOnError: false});
+});
+(function () {
+  var running = {{ running|tojson }}, last = {{ done }};
+  if (!running) return;
+  setInterval(function () {
+    fetch({{ url_for('note_status', nid=n.id)|tojson }}, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+      document.getElementById('nb-count').textContent = j.done + ' of ' + j.total;
+      document.getElementById('nb-msg').textContent = j.msg;
+      document.getElementById('nb-fill').style.width = Math.round(100 * j.done / (j.total || 1)) + '%';
+      if (j.done !== last || !j.running) { location.reload(); }
+    }).catch(function () {});
+  }, 6000);
+})();
+</script>
+{% endblock %}

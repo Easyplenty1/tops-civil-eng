@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#92400e,#f59e0b)">👁</span><div><h1>{{ fname }}</h1>
+    <p>{{ p.code }} — {{ p.title }} · {{ level_text(p.cls) }} · {{ p.semester }} Semester {{ p.session }}{% if p.copy_of %} · <b>copy</b>{% endif %}</p></div></div>
+  <a class="al-link" href="{{ url_for('exam_files', kind=kind, f=folder) }}">← Saved work</a>
+</div>
+<div class="ex-bar">
+  <a class="pbtn" style="--c:#1e3a8a" href="{{ url_for('exam_edit' if kind == 'theory' else 'cbt_edit', pid=p.id) }}">✏ Edit</a>
+  <span class="spacer"></span>
+  {% if kind == 'theory' %}
+    {% if p.body %}<span class="muted">Question paper</span>
+    <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='xlsx') }}">Excel</a>
+    <span class="muted">Marking guide</span>
+    <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='docx') }}">Word</a>{% endif %}
+  {% elif qs %}
+    <a class="fbtn xls" href="{{ url_for('cbt_export', pid=p.id, fmt='xlsx') }}">CBT Excel</a>
+  {% endif %}
+</div>
+{% if kind == 'theory' %}
+  <div id="xp-wrap">{% if p.body %}{% include "_exam_preview.html" %}{% else %}<div class="al-empty">This paper has no questions yet.</div>{% endif %}</div>
+  <script>
+  (function () {
+    var wrap = document.getElementById('xp-wrap');
+    wrap.addEventListener('click', function (e) {
+      var a = e.target.closest('.xp-tabs a'); if (!a) return; e.preventDefault();
+      wrap.querySelectorAll('.xp-tabs a').forEach(function (b) { b.classList.toggle('on', b === a); });
+      wrap.querySelectorAll('.xp-sheet').forEach(function (x) { x.hidden = x.dataset.x !== a.dataset.x; });
+    });
+  })();
+  </script>
+{% else %}
+  {% if not qs %}<div class="al-empty">These CBT questions are empty.</div>{% else %}
+  <div class="table-wrap"><table class="fl-xl">
+    <thead><tr><th>A</th><th>B</th><th>G</th></tr></thead>
+    <tbody><tr><td></td><td><b>{{ title_line }}</b></td><td></td></tr>
+    {% for q in qs %}<tr class="q"><td>Q</td><td><b>{{ loop.index }}.</b> {{ q.q }}{% if q.fig %} <span class="orig-tag">🖼 drawing</span>{% endif %}</td><td></td></tr>
+      {% for o in q.opts[:4] %}<tr class="{{ 'ok' if q.ans == loop.index0 }}"><td>A</td><td>{{ o }}</td><td>{{ 'TRUE' if q.ans == loop.index0 }}</td></tr>{% endfor %}
+    {% endfor %}</tbody></table></div>
+  <p class="muted" style="font-size:.8rem">{{ qs|length }} question{{ 's' if qs|length != 1 }} · shown as the CBT Excel will be (Q, A, A, A, A — TRUE on the correct option).</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

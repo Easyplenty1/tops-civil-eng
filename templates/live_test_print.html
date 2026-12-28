@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><title>{{ t.code }} {{ t.name }}</title>
+<style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 12px;color:#444}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #999;padding:5px 7px;text-align:left}th{background:#eef5f0}
+@media print{button{display:none}}</style></head><body>
+<button onclick="window.print()">🖨 Print</button>
+<h1>{{ t.name }} — {{ t.code }} {{ t.title }}</h1><p>{{ t.level }}{% if t.programme %} · {{ t.programme }}{% endif %} · {{ t.semester }} Semester {{ t.session }} · Lecturer: {{ me.full_name }}</p>
+<table><tr><th>S/N</th><th>Matric No</th><th>Name</th><th>Score</th><th>Out of</th><th>Scaled (/{{ '%g'|format(t.out_of) }})</th></tr>
+{% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td><td>{{ r.score }}</td><td>{{ '%g'|format(r.full) }}</td><td><b>{{ r.scaled }}</b></td></tr>{% endfor %}
+</table></body></html>

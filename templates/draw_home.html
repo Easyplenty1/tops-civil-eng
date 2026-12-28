@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🤖 AI in class</h1>
+<p class="muted">Ask the AI while you teach, or have it draw what you are explaining. Show the answer or the drawing full screen on the projector, or put it on the board: the students of the class see it in Live class on their phones. Only the text of your question (and of the page you are on) is sent, never anything about students. Needs internet.</p>
+{% if not ok %}<p class="flash warn">AI is not available for your account (the Admin sets it up in ✨ AI for questions).</p>{% else %}
+<div class="field" style="max-width:40rem">
+  {% if mat %}<label>Course</label><div><b>{{ mat.code }}</b> · {{ mat.title }}{% if request.args.page %} · <span class="tag">about page {{ (request.args.page|int) + 1 }}</span>{% endif %}</div>
+  {% elif courses %}<label>Course</label><select id="ai-course">{% for c in courses %}<option value="{{ loop.index0 }}">{{ c.code }} {{ c.title }} · {{ c.cls or c.level }}</option>{% endfor %}</select>
+  {% else %}<p class="small muted">No allocated course: the AI answers in general.</p>{% endif %}
+</div>
+<div class="grid g2 ai-class">
+  <div class="card" id="ask">
+    <h2 style="margin-top:0">💬 Ask AI</h2>
+    <div id="chat-log" class="chat-log"></div>
+    <form id="chat-form" class="chat-form">
+      <textarea id="chat-q" rows="2" placeholder="e.g. Explain superelevation simply, with a worked example at 80 km/h" required></textarea>
+      <div class="row" style="gap:.4rem;justify-content:space-between;flex-wrap:wrap">
+        <span>{% if mat and request.args.page %}<label class="small"><input type="checkbox" id="chat-page" checked> about the page I am teaching</label>{% endif %}</span>
+        <span><button type="button" class="btn ghost small" id="chat-clear">Clear</button> <button class="btn green" id="chat-send">Ask</button></span>
+      </div>
+    </form>
+  </div>
+  <form class="card" method="post" id="draw" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳ Drawing… (10 to 40 seconds)'">
+    <input type="hidden" name="csrf" value="{{ csrf }}">{% if mat %}<input type="hidden" name="mid" value="{{ mat.id }}">{% endif %}<input type="hidden" name="course" id="draw-course" value="0">
+    <h2 style="margin-top:0">🎨 Draw it</h2>
+    <div class="field"><label>What should it draw?</label><textarea name="desc" id="draw-desc" rows="4" required placeholder="e.g. Cross-section of a road on a horizontal curve showing superelevation e, the angle θ, camber and the inner and outer edges, with labels"></textarea></div>
+    {% if photo %}<div class="row" style="gap:1rem"><label class="chk"><input type="radio" name="kind" value="diagram" checked> Diagram (labelled drawing)</label><label class="chk"><input type="radio" name="kind" value="photo"> Realistic picture</label></div>{% else %}<input type="hidden" name="kind" value="diagram"><p class="small muted">Labelled diagrams (free with Gemini). Realistic pictures need a paid image service (Admin).</p>{% endif %}
+    <button class="btn gold">🎨 Draw it with {{ ai_name() }}</button>
+  </form>
+</div>
+{% endif %}
+{% if mine %}<div class="card"><h2>My drawings</h2><div class="draw-grid">
+  {% for d in mine %}<a class="draw-tile" href="{{ url_for('draw_view', did=d.id) }}"><img src="{{ url_for('draw_img', did=d.id) }}" alt="" loading="lazy"><span><b>{{ d.code or '' }}</b> {{ d.title[:60] }}{% if d.board_at %} · 📺{% endif %}</span></a>{% endfor %}
+</div></div>{% endif %}
+<script>
+(function () {
+  var log = document.getElementById('chat-log'); if (!log) return;
+  var form = document.getElementById('chat-form'), q = document.getElementById('chat-q'), btn = document.getElementById('chat-send');
+  var csel = document.getElementById('ai-course'), dc = document.getElementById('draw-course');
+  if (csel) { csel.onchange = function () { dc.value = csel.value; }; dc.value = csel.value; }
+  var MID = {{ (mat.id if mat else '')|tojson }}, PAGE = {{ (request.args.page or '')|tojson }}, CSRF = {{ csrf|tojson }};
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function add(role, text, id) {
+    var d = document.createElement('div'); d.className = 'chat-msg ' + role;
+    d.innerHTML = '<div class="chat-text">' + esc(text) + '</div>';
+    if (role === 'ai' && id) {
+      var bar = document.createElement('div'); bar.className = 'chat-tools';
+      bar.innerHTML = '<button type="button" class="btn ghost small">⛶ Big screen</button> <button type="button" class="btn ghost small">📺 On the board</button> <button type="button" class="btn ghost small">🎨 Draw this</button> <button type="button" class="btn ghost small">Copy</button>';
+      var b = bar.querySelectorAll('button');
+      b[0].onclick = function () { big(text); };
+      b[1].onclick = function () { post('/ai/chat/' + id + '/board', {}).then(function (r) { b[1].textContent = r.ok ? '📺 On the board ✔' : (r.error || 'Not done'); }); };
+      b[2].onclick = function () { var t = document.getElementById('draw-desc'); t.value = 'A labelled diagram to explain: ' + text.slice(0, 600); t.scrollIntoView({behavior: 'smooth'}); t.focus(); };
+      b[3].onclick = function () { if (navigator.clipboard) navigator.clipboard.writeText(text); b[3].textContent = 'Copied'; };
+      d.appendChild(bar);
+    }
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  }
+  function post(url, data) {
+    var fd = new FormData(); fd.append('csrf', CSRF); for (var k in data) fd.append(k, data[k]);
+    return fetch(url, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); }).catch(function () { return {ok: false, error: 'No answer from the app.'}; });
+  }
+  function big(text) {
+    var o = document.createElement('div'); o.className = 'chat-big'; o.innerHTML = '<button class="btn ghost">✕</button><div class="chat-big-text">' + esc(text) + '</div>';
+    o.querySelector('button').onclick = function () { if (document.fullscreenElement) document.exitFullscreen(); o.remove(); };
+    document.body.appendChild(o); if (o.requestFullscreen) o.requestFullscreen().catch(function () {});
+  }
+  fetch('/ai/chat/history', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+    (j.items || []).forEach(function (m) { add(m.role, m.text, m.role === 'ai' ? m.id : null); });
+  });
+  form.onsubmit = function (e) {
+    e.preventDefault(); var text = q.value.trim(); if (!text) return;
+    add('user', text); q.value = ''; btn.disabled = true; btn.textContent = '⏳ Thinking…';
+    var data = {q: text}; if (MID) data.mid = MID; if (csel) data.course = csel.value;
+    var pg = document.getElementById('chat-page'); if (pg && pg.checked && PAGE !== '') data.page = PAGE;
+    post('/ai/chat', data).then(function (r) {
+      btn.disabled = false; btn.textContent = 'Ask';
+      if (r.ok) add('ai', r.answer, r.id); else add('err', r.error || 'Not answered.');
+    });
+  };
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  document.getElementById('chat-clear').onclick = function () { post('/ai/chat/clear', {}).then(function () { log.innerHTML = ''; }); };
+})();
+</script>
+{% endblock %}

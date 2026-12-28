@@ -1,0 +1,11 @@
+{% set pn = cfg.proj_n|int %}{% set labs = [cfg.proj_lbl1, cfg.proj_lbl2, cfg.proj_lbl3][:pn] %}
+<div class="card" style="padding:.75rem">
+  <div class="card-head" style="margin-bottom:.5rem"><h2>Results Table — project</h2><div class="spacer"></div>
+    <span class="muted">{{ 'Total = ' ~ ('weighted average' if cfg.proj_combine == 'WEIGHTED' else 'average') ~ ' of ' ~ labs|join(', ') if pn > 1 else 'One total per student' }}</span></div>
+  <div class="table-wrap"><table id="grid">
+    <thead><tr><th class="c">#</th><th>Matric No</th><th>Name</th>{% if pn > 1 %}{% for l in labs %}<th class="c">{{ l }}</th>{% endfor %}{% endif %}<th class="c">Total</th><th class="c">Grade</th></tr></thead>
+    <tbody>{% for r in rows %}<tr class="{{ 'rerun' if r.matric in reruns }}"><td class="c">{{ loop.index }}</td><td>{{ r.matric }}{% if r.matric in reruns %}<span class="tag rr">RERUN</span>{% endif %}</td><td>{{ r.name }}</td>
+      {% if pn > 1 %}{% for k in ('ca','test','cbt')[:pn] %}<td class="num">{{ r[k]|n }}</td>{% endfor %}{% endif %}
+      <td class="num"><b>{{ r.total if r.total is not none else 'ABS' }}</b></td><td class="c {{ 'grade-F' if r.grade=='F' }}">{{ r.grade }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">No students on this sheet.</td></tr>{% endfor %}</tbody></table></div>
+</div>

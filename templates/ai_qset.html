@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#7c3aed,#c084fc)">✨</span><div><h1>{{ r.code }} {{ r.title }}: {{ 'three theory sets' if r.kind == 'theory' else 'objective (CBT) set' }}</h1>
+    <p>{{ r.cls }} · {{ r.semester }} Semester {{ r.session }} · written by the AI from {{ r.source }}</p></div></div>
+  <a class="al-link" href="{{ url_for('ai_questions') }}">← Questions with AI</a>
+</div>
+{% if r.kind == 'theory' %}<p class="small muted">📏 {{ r.units }}-unit course: {{ rule[0] }} questions printed, answer {{ rule[1] }}, {{ rule[2] }} marks each{% if rule[3] %}, {{ rule[3] }}{% endif %}. Each set below is shown exactly as it prints, with its marking guide.</p>{% endif %}
+
+<div class="card" id="aiq-run" {{ 'hidden' if not go }}>
+  <b id="aiq-msg">⏳ The AI is writing… keep this page open (each {{ 'set' if r.kind == 'theory' else 'batch' }} takes 10 to 90 seconds).</b>
+  <div class="small muted" id="aiq-sub"></div>
+  <button class="btn small" id="aiq-retry" hidden>↻ Try again</button>
+</div>
+{% if r.error and not go %}<p class="flash warn">Last try: {{ r.error }}</p>{% endif %}
+
+{% if r.kind == 'theory' %}
+  {% if ex and ex.body and ex.body.strip() %}<p class="flash {{ 'error' if ex.status in ('SUBMITTED','APPROVED') else 'warn' }}">{% if ex.status in ('SUBMITTED','APPROVED') %}The theory questions of {{ r.code }} are already {{ ex.status|lower }}: a set can't be used now.{% else %}{{ r.code }} already has theory questions. Using a set <b>replaces</b> them.{% endif %}</p>{% endif %}
+  {% if view %}
+  <div class="tabs" id="set-tabs">{% for v in view %}<a href="#" data-set="{{ v.letter }}" class="{{ 'on' if v.letter == show }}">Set {{ v.letter }}{% if v.chosen %} ✔ in use{% elif v.kept %} 📚 kept{% endif %}</a>{% endfor %}{% for l in letters if l not in r.sets %}<a class="off">Set {{ l }} ⏳</a>{% endfor %}</div>
+  {% for v in view %}
+  <div class="tab-body card set-pane" data-set="{{ v.letter }}" {{ 'hidden' if v.letter != show }}>
+    {% if v.qs|length != rule[0] %}<p class="flash warn small">This set has {{ v.qs|length }} question(s); the rule asks for {{ rule[0] }}.{% if r.status == 'draft' %} Write it again, or add the rest after you use it.{% endif %}</p>{% endif %}
+    {% if own %}<div class="row" style="gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem">
+      {% if r.status == 'draft' %}
+      <form method="post" class="row" style="gap:.4rem;flex-wrap:wrap;align-items:center"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="use"><input type="hidden" name="set" value="{{ v.letter }}">
+        <button class="btn gold" {{ 'disabled' if ex and ex.status in ('SUBMITTED','APPROVED') }}>✔ Use Set {{ v.letter }} as the theory paper</button>
+        {% for o in view if o.letter != v.letter %}<label class="chk small"><input type="checkbox" name="keep" value="{{ o.letter }}"> Keep Set {{ o.letter }} in the Question bank</label>{% endfor %}
+      </form>
+      <form method="post" onsubmit="return confirm('Write Set {{ v.letter }} again? This set is replaced.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="again"><input type="hidden" name="set" value="{{ v.letter }}"><button class="btn ghost small">↻ Write Set {{ v.letter }} again</button></form>
+      {% elif v.kept %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="use"><input type="hidden" name="set" value="{{ v.letter }}"><button class="btn gold small" {{ 'disabled' if ex and ex.status in ('SUBMITTED','APPROVED') }}>✔ Use Set {{ v.letter }} instead</button></form>
+      <form method="post" onsubmit="return confirm('Delete Set {{ v.letter }} from the Question bank?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="unkeep"><input type="hidden" name="set" value="{{ v.letter }}"><button class="btn ghost small">🗑 Delete Set {{ v.letter }} from the bank</button></form>
+      {% elif v.chosen %}<span class="small muted">✔ This set is the course's theory paper (edit it in Exam Questions).</span>
+      {% endif %}
+    </div>
+    {% if view|length > 1 %}
+    <form method="post" class="row small" style="gap:.4rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="swap"><input type="hidden" name="set" value="{{ v.letter }}">
+      ⇄ Swap Question <select name="n" style="width:auto;display:inline-block">{% for n in v.nums %}<option>{{ n }}</option>{% endfor %}</select> of Set {{ v.letter }} with the same question of
+      <select name="with" style="width:auto;display:inline-block">{% for o in view if o.letter != v.letter %}<option>{{ o.letter }}</option>{% endfor %}</select>
+      <button class="btn ghost small">Swap</button> <span class="muted">(the marking guide moves with it)</span>
+    </form>{% endif %}
+    {% endif %}
+    <div class="xp-wrap">{% with p=v.p, qs=v.qs, pl=v.pl, ans=v.ans, info=v.info, notes=v.notes, live=False %}{% include "_exam_preview.html" %}{% endwith %}</div>
+  </div>
+  {% endfor %}
+  {% elif not go %}<div class="al-empty">No set written yet.</div>{% endif %}
+{% else %}
+  {% if r.cbt %}
+  <form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save_cbt">
+    <p><b>{{ r.cbt|length }}</b> of {{ r.target }} objective questions · 4 options each, one correct (shown in green). Tick <b>Remove</b> on any you don't want.</p>
+    <ol class="aiq-cbt">{% for q in r.cbt %}{% set qi = loop.index0 %}<li><div>{{ q.q }} <label class="chk small" style="float:right"><input type="checkbox" name="drop" value="{{ qi }}"> Remove</label></div>
+      <div class="aiq-opts">{% for o in q.opts %}<span class="{{ 'ok' if loop.index0 == q.ans }}">{{ 'ABCD'[loop.index0] }}. {{ o }}</span>{% endfor %}</div></li>{% endfor %}</ol>
+    <p class="small"><b>Answer key:</b> {% for q in r.cbt %}{{ loop.index }}-{{ 'ABCD'[q.ans] }}{{ ', ' if not loop.last }}{% endfor %}</p>
+    {% if own %}<div class="row" style="gap:1rem;flex-wrap:wrap;align-items:center">
+      <label class="chk"><input type="radio" name="mode" value="add" checked> Add to the CBT questions already there</label>
+      <label class="chk"><input type="radio" name="mode" value="replace"> Replace them</label>
+      <button class="btn gold">✔ Put them in the CBT questions of {{ r.code }}</button>
+    </div>{% endif %}
+  </form>
+  {% if own and r.cbt|length < r.target and not go %}<a class="btn small" href="{{ url_for('ai_qset', sid=r.id, go=1) }}">✨ Write the rest ({{ r.target - r.cbt|length }} more)</a>{% endif %}
+  {% elif not go %}<div class="al-empty">No question written yet.</div>{% endif %}
+{% endif %}
+
+{% if own %}<form method="post" style="margin-top:1rem" onsubmit="return confirm('Delete all of this?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete"><button class="btn ghost small">🗑 Delete {{ 'these sets' if r.kind == 'theory' else 'this set' }}</button></form>{% endif %}
+
+<style>
+.aiq-cbt li { margin: .5rem 0; padding-bottom: .4rem; border-bottom: 1px dashed #ddd; }
+.aiq-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .2rem .8rem; margin-top: .2rem; font-size: .92rem; }
+.aiq-opts .ok { color: #157a3c; font-weight: 800; }
+</style>
+<script>
+(function () {
+  var tabs = document.getElementById('set-tabs');
+  if (tabs) tabs.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-set]'); if (!a) return; e.preventDefault();
+    tabs.querySelectorAll('a').forEach(function (b) { b.classList.toggle('on', b === a); });
+    document.querySelectorAll('.set-pane').forEach(function (p) { p.hidden = p.getAttribute('data-set') !== a.getAttribute('data-set'); });
+  });
+  document.querySelectorAll('.xp-wrap').forEach(function (w) {
+    w.addEventListener('click', function (e) {
+      var a = e.target.closest('.xp-tabs a'); if (!a) return; e.preventDefault();
+      w.querySelectorAll('.xp-tabs a').forEach(function (b) { b.classList.toggle('on', b === a); });
+      w.querySelectorAll('.xp-sheet').forEach(function (s) { s.hidden = s.getAttribute('data-x') !== a.getAttribute('data-x'); });
+    });
+  });
+  {% if go and own %}
+  var msg = document.getElementById('aiq-msg'), sub = document.getElementById('aiq-sub'), retry = document.getElementById('aiq-retry');
+  function step() {
+    retry.hidden = true;
+    var fd = new FormData(); fd.append('csrf', {{ csrf|tojson }});
+    fetch({{ url_for('ai_qset_step', sid=r.id)|tojson }}, {method: 'POST', body: fd, credentials: 'same-origin'})
+      .then(function (x) { return x.json(); })
+      .then(function (j) {
+        if (j.msg) sub.textContent = j.msg;
+        if (!j.ok) { msg.textContent = '⚠ ' + j.msg; retry.hidden = j.done; if (j.done) setTimeout(function () { location.href = {{ url_for('ai_qset', sid=r.id)|tojson }}; }, 2500); return; }
+        if (j.done) { msg.textContent = '✔ Done.'; location.href = {{ url_for('ai_qset', sid=r.id, set=show if show in r.sets else None)|tojson }}; return; }
+        step();
+      })
+      .catch(function () { msg.textContent = '⚠ The connection dropped.'; retry.hidden = false; });
+  }
+  retry.addEventListener('click', function () { msg.textContent = '⏳ The AI is writing…'; step(); });
+  step();
+  {% endif %}
+})();
+</script>
+{% endblock %}

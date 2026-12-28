@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🌐 Network and start-up</h1>
+<p class="muted">So phones and other PCs can use the app from the moment the main PC is switched on, at an address that does not change.</p>
+
+<div class="card" id="health">
+  <h2 style="margin-top:0">Server health</h2>
+  <table class="al-t"><tbody>
+    <tr><td>Started</td><td>{{ st.started or 'now' }}{% if st.mode == 'service' %} · by Windows at switch-on (works before anybody signs in){% elif st.mode %} · by a person who signed in{% endif %}</td></tr>
+    <tr><td>Starts at switch-on</td><td>{% if task is none %}<span class="muted">(only on the Windows PC)</span>{% elif task %}✔ Yes, before anybody signs in, and again by itself within 5 minutes if it ever stops{% else %}<b style="color:#b42318">✗ No</b>
+      <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm green" name="action" value="task">Make it start at switch-on</button></form>{% endif %}</td></tr>
+    <tr><td>Sleep</td><td>{% if ka.awake %}✔ This PC does not sleep or hibernate while the app runs; only the screen turns off{% elif ka.awake is none %}<span class="muted">(only on the Windows PC)</span>{% else %}<b style="color:#b42318">✗ Set Sleep to Never in Windows Settings, Power</b>{% endif %}
+      {% if ka.power %}<br><small class="muted">{{ ka.power|join(', ') }}</small>{% endif %}</td></tr>
+    <tr><td>Name</td><td>{% if st.mdns.endswith('.local') %}✔ Announced as <b>http://{{ st.mdns }}{{ '' if st.port80 else ':5000' }}</b>{% else %}{{ st.mdns or 'starting' }}{% endif %}</td></tr>
+    <tr><td>Port 80</td><td>{{ '✔ Free and used: no :5000 needed' if st.port80 else 'Used by another program: addresses end with :5000' }}</td></tr>
+    <tr><td>Hotspot</td><td>{% if hs.on %}{{ st.hotspot or 'starting' }}{% if st.hotspot_at %} <small class="muted">(checked {{ st.hotspot_at }})</small>{% endif %}{% else %}Off (the app does not switch it on){% endif %}</td></tr>
+  </tbody></table>
+</div>
+
+<div class="card" id="addresses">
+  <h2 style="margin-top:0">The addresses</h2>
+  <table class="al-t"><tbody>
+  {% for r in rows %}<tr><td>{{ r.label }}</td><td class="mono"><b>{{ r.url }}</b><br><small class="muted" style="font-family:inherit">{{ r.note }}</small></td></tr>{% endfor %}
+  </tbody></table>
+  <p class="small" style="margin-bottom:0"><a href="{{ url_for('connect_page') }}" target="_blank">📱 Open the page with QR codes for phones ›</a> (also on the sign-in page: "Open on another phone or PC")</p>
+  <form method="post" class="row" style="gap:.5rem;margin-top:.8rem;align-items:end">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label>Name of the app on the network</label><input name="name" value="{{ name }}" style="width:12rem"> <span class="mono">.local</span></div>
+    <button class="btn" name="action" value="name">Save the name</button>
+  </form>
+</div>
+
+<div class="card" id="hotspot">
+  <h2 style="margin-top:0">📶 This PC as the hotspot (the address never changes)</h2>
+  <p>When this PC is the Windows <b>Mobile hotspot</b>, its address is always <b class="mono">http://{{ hotspot_ip }}{{ '' if st.port80 else ':5000' }}</b>. The app switches the hotspot on at start, looks again every 2 minutes, and stops Windows turning it off when no phone is connected.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">{% if hs.on %}<input type="hidden" name="was_on" value="1">{% endif %}
+    <div class="form-grid">
+      <div><label class="chk"><input type="checkbox" name="on" {{ 'checked' if hs.on }}> Switch this PC's hotspot on by itself</label></div>
+      <div><label>Wi-Fi name</label><input name="ssid" value="{{ hs.ssid }}" maxlength="32"></div>
+      <div><label>Wi-Fi password (8 or more)</label><input name="password" value="{{ hs.password }}" maxlength="63" autocomplete="off"></div>
+    </div>
+    <div class="row" style="margin-top:.6rem;gap:.5rem"><button class="btn green" name="action" value="hs_save">💾 Save</button></div>
+  </form>
+  <ul class="small muted" style="padding-left:1.1rem;margin-bottom:0">
+    <li>At most <b>8</b> phones and PCs can be on a Windows hotspot at the same time.</li>
+    <li>Windows needs this PC to be connected to something (a Wi-Fi, a cable or a modem) to share a hotspot, even without internet.</li>
+    <li>The hotspot is in Windows Settings, Network and internet, Mobile hotspot: the PC's Wi-Fi card must support it.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Two things to set once outside the app</h2>
+  <p><b>1. Switch on again after a power cut.</b> Restart the PC and open its BIOS (press F2, F10, Del or Esc while it starts; it is shown on the first screen). Find <b>Restore on AC power loss</b> (also called <b>AC Recovery</b> or <b>After power loss</b>) and choose <b>Power On</b>. Save and exit. Then the PC switches on by itself when light returns, and the app starts with it. A small UPS keeps it on through short cuts.</p>
+  <p style="margin-bottom:0"><b>2. A fixed number on a Wi-Fi router.</b> Open the router's page (usually http://192.168.0.1 or http://192.168.1.1, the login is under the router), find <b>DHCP</b>, <b>Address reservation</b> or <b>Static lease</b>, choose this PC and give it a number such as 192.168.0.50. The number then never changes on that router.</p>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">⏱ Speed: pages that took long</h2>
+  {% if slow %}
+  <p class="small muted" style="margin-top:0">Every page that took more than 2 seconds on this PC is written here (newest first). Send this list to the person who made the app so that part can be made faster.</p>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>When</th><th>Seconds</th><th>Page</th><th>Who</th></tr></thead><tbody>
+  {% for r in slow %}<tr><td>{{ r[0] }}</td><td><b>{{ r[1] }}</b></td><td class="mono small">{{ r[2] }}</td><td>{{ r[4] if r|length > 4 else '' }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p style="margin:0">✔ No page has taken more than 2 seconds on this PC.</p>{% endif %}
+</div>
+{% endblock %}

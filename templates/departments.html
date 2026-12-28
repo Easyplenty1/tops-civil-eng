@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🏛 Departments</h1>
+<p class="muted">Each department has its <b>own</b> students, courses, curriculum, lecturers, HOD, Examiner, allocation, timetable, results, materials, tests, letterhead, logo and backups. One department can never see another's. Only you (Admin) can open every department, from the 🏛 box at the top. A lecturer of another department can be given a <b>service course</b> by the HOD (Lecturers list): he then sees only that course there.</p>
+
+<div class="card">
+  <h2>Departments ({{ rows|length }})</h2>
+  <div class="table-wrap"><table class="table dept-rows">
+    <thead><tr><th>Department</th><th>Short</th><th>HOD</th><th>Staff</th><th>Students</th><th>Results</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}<tr>
+      <td><b>{{ r.name }}</b>{% if r.default %}<span class="tag ok">default</span>{% endif %}{% if r.here %}<span class="tag">you are here</span>{% endif %}{% if not r.active %}<span class="tag warn">closed</span>{% endif %}{% if r.key == 'main' %}<span class="tag">first</span>{% endif %}
+        <details style="margin-top:.35rem"><summary class="small">Rename</summary>
+          <form method="post" style="margin-top:.4rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="rename"><input type="hidden" name="key" value="{{ r.key }}">
+            <input type="text" name="name" value="{{ r.name }}" style="min-width:16rem"> <input type="text" name="short" value="{{ r.short }}" style="width:6rem">
+            <button class="btn small">Save</button></form></details></td>
+      <td>{{ r.short }}</td><td>{{ r.hod or '-' }}</td><td>{{ r.staff }}{% if r.guests %} <span class="small muted">+{{ r.guests }} service</span>{% endif %}</td><td>{{ r.students }}</td><td>{{ r.results }}</td>
+      <td style="white-space:nowrap">
+        {% if not r.here %}<form method="post" action="{{ url_for('dept_switch') }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="to" value="{{ r.key }}"><button class="btn green small">Open</button></form>{% endif %}
+        {% if not r.default and r.active %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="default"><input type="hidden" name="key" value="{{ r.key }}"><button class="btn ghost small">Make default</button></form>{% endif %}
+        {% if r.key != 'main' and not r.default %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="active"><input type="hidden" name="key" value="{{ r.key }}"><button class="btn ghost small">{{ 'Close' if r.active else 'Open again' }}</button></form>{% endif %}
+        {% if r.key != 'main' and not r.default and r.staff <= 1 and not r.students and not r.results %}<form method="post" style="display:inline" onsubmit="return confirm('Delete {{ r.name }}? It is empty.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete"><input type="hidden" name="key" value="{{ r.key }}"><button class="btn ghost small">🗑</button></form>{% endif %}
+      </td></tr>{% endfor %}
+    </tbody></table></div>
+  <p class="small muted"><b>Default</b>: the department the sign-in page shows. Everyone still signs in on the same page; the app finds each person's own department by username or matric number. <b>Closed</b>: its staff and students cannot sign in (nothing is deleted).</p>
+</div>
+
+<form class="card" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="create">
+  <h2>➕ New department</h2>
+  <div class="grid g2">
+    <div class="field"><label>Full name (on its letterhead)</label><input type="text" name="name" required placeholder="Department of Electrical / Electronic Engineering"></div>
+    <div class="field"><label>Short name</label><input type="text" name="short" required maxlength="12" placeholder="EEE"></div>
+    <div class="field"><label>Institution (letterhead)</label><input type="text" name="institution" value="{{ inst }}"></div>
+    <div class="field"><label>Its logo (optional: else the institution's logo is used)</label><input type="file" name="logo" accept="image/*"></div>
+  </div>
+  <p class="small muted">The new department starts empty, with the same grading and settings as the first one, and you as its Admin. Then open it and add its HOD, Examiner and lecturers (Staff accounts), its students (Student Register), its curriculum, and its letterhead in Settings.</p>
+  <button class="btn green">Create department</button>
+</form>
+{% endblock %}

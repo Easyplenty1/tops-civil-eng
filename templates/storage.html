@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Storage &amp; files · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic">🗂</span><div><h1>Storage &amp; files</h1><p>{{ human(total) }} in <code>{{ data_dir }}</code> · the database itself is {{ human(db_size) }}</p></div></div>
+  <a class="btn ghost small" href="{{ url_for('settings_page') }}">← Settings</a>
+</div>
+{% for a in areas %}
+<form method="post" class="al-block st-area" onsubmit="return confirm('Delete the ticked item(s)? This cannot be undone.')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="al-bar"><b>{{ a.ic }} {{ a.title }}</b><span>{{ a.files|length }} item(s) · {{ human(a.total) }} — {{ a.note }}</span></div>
+  {% if a.files %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th class="c"><input type="checkbox" onclick="this.closest('table').querySelectorAll('input[name=rel]').forEach(function(c){c.checked=this.checked}.bind(this))"></th><th>Name</th><th></th><th class="c">Size</th></tr></thead><tbody>
+  {% for x in a.files %}<tr><td class="c"><input type="checkbox" name="rel" value="{{ x.rel }}"></td><td>{{ x.name }}</td><td><small class="muted">{{ x.note or '' }}</small></td><td class="c nowrap">{{ human(x.size) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="row" style="gap:.5rem;padding:.5rem .8rem"><button class="btn small">🗑 Delete ticked</button>
+    <button class="btn small ghost" name="area" value="{{ a.key }}" onclick="return confirm('Delete ALL {{ a.title|lower }}{{ ' that are not in use' if a.key == 'curricula' }}?')">Delete all {{ a.title|lower }}</button></div>
+  {% else %}<p class="muted" style="padding:.5rem .8rem;margin:0">Nothing stored.</p>{% endif %}
+</form>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% macro nm(m) %}{% if names.get(m) %}{{ names[m] }}{% else %}<i class="nmiss">name not in register</i>{% endif %}{% endmacro %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">🎓</span><div><h1>Project Supervision</h1>
+    <p>{{ session }} Session · HND II &amp; ND II final year projects ·
+      {% if meta.status == 'PUBLISHED' %}<span class="pill APPROVED">Published{% if meta.published_at %} {{ meta.published_at|nicedate }}{% endif %}</span>
+      {% else %}<span class="pill DRAFT">Draft{{ ' — only HOD / Admin / Examiner can see it' if editor else ' — not published yet' }}</span>{% endif %}
+      {% if meta.coord_name %} · Coordinator: <b>{{ meta.coord_name }}</b>{% endif %}</p></div></div>
+  <form class="al-pick" method="get"><select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==session }}>{{ x }}</option>{% endfor %}</select></form>
+</div>
+
+{% if editor %}
+<div class="al-tools">
+  <details class="al-drop"><summary>📥 Import document</summary>
+    <form method="post" action="{{ url_for('projects_import', session=session) }}" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="muted">Your Word (.docx) supervision list. Ranges like “24NCE001 TO 24NCE006” are opened out; you confirm each supervisor before it replaces the {{ session }} list.</p>
+      <input type="file" name="file" accept=".docx" required> <button class="pbtn" style="--c:#0369a1">Read</button></form></details>
+  <form method="post" action="{{ url_for('projects_meta', session=session) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if meta.status == 'PUBLISHED' %}<button class="pbtn ghost" style="--c:#b45309" name="action" value="unpublish">↩ Unpublish</button>
+    {% else %}<button class="pbtn" style="--c:#1B6B3A" name="action" value="publish" {{ 'disabled' if not groups }} onclick="return confirm('Publish the supervision list to every lecturer?')">✅ Publish to lecturers</button>{% endif %}</form>
+  {% if me.role in ('hod','admin') %}
+  <details class="al-drop"><summary>🧑‍🏫 Project Coordinator{% if meta.coord_name %}: {{ meta.coord_name }}{% endif %}</summary>
+    <form method="post" action="{{ url_for('projects_meta', session=session) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="muted">The coordinator receives every supervisor's project topics (with the Admin). Only one Project Coordinator — the same as in Staff accounts.</p>
+      <select name="coordinator_id"><option value="">— none —</option>{% for u in users if u.role in ('lecturer','coordinator') %}<option value="{{ u.id }}" {{ 'selected' if u.id==meta.coordinator_id }}>{{ u.full_name }} (@{{ u.username }})</option>{% endfor %}</select>
+      <button class="pbtn" style="--c:#6d28d9" name="action" value="coordinator">Save</button></form></details>
+  {% endif %}
+  <a class="al-link" href="{{ url_for('student_register') }}">👥 Student Register</a>
+  <span class="spacer"></span>
+  {% if groups %}<span class="al-exp">Print / download:
+    <a class="fbtn pdf" href="{{ url_for('projects_export', fmt='pdf', session=session) }}">PDF</a>
+    <a class="fbtn word" href="{{ url_for('projects_export', fmt='docx', session=session) }}">Word</a>
+    <a class="fbtn xls" href="{{ url_for('projects_export', fmt='xlsx', session=session) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='projects', session=session) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span>{% endif %}
+</div>
+{% if dup %}<div class="flash warn">⚠ In more than one group: {{ dup.keys()|sort|join(', ') }}</div>{% endif %}
+{% elif visible and groups %}
+<div class="al-tools"><span class="spacer"></span><span class="al-exp">Print / download:
+  <a class="fbtn pdf" href="{{ url_for('projects_export', fmt='pdf', session=session) }}">PDF</a>
+  <a class="fbtn word" href="{{ url_for('projects_export', fmt='docx', session=session) }}">Word</a>
+  <a class="fbtn xls" href="{{ url_for('projects_export', fmt='xlsx', session=session) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='projects', session=session) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span></div>
+{% endif %}
+
+{% set hnd = groups|selectattr('programme','equalto','HND')|list %}
+{% set nd = groups|selectattr('programme','equalto','ND')|list %}
+<nav class="tabs">
+  {% if pending %}<a href="?session={{ session }}&view=import" class="{{ 'on' if view=='import' }}">📥 Confirm import</a>{% endif %}
+  <a href="?session={{ session }}&view=summary" class="{{ 'on' if view=='summary' }}">Summary</a>
+  <a href="?session={{ session }}&view=hnd" class="{{ 'on' if view=='hnd' }}">HND II ({{ hnd|map(attribute='matrics')|map('length')|sum }})</a>
+  <a href="?session={{ session }}&view=nd" class="{{ 'on' if view=='nd' }}">ND II ({{ nd|map(attribute='matrics')|map('length')|sum }})</a>
+  {% if editor %}<a href="?session={{ session }}&view=edit" class="{{ 'on' if view=='edit' }}">✏ Edit groups</a>{% endif %}
+  {% if topic_manager(session) %}<a href="{{ url_for('topics_page', session=session) }}">📝 Topics ({{ tp|length }}/{{ groups|length }})</a>{% endif %}
+  {% if proj_can_alloc(session) %}{% set nrej = proj_rejected_count(session) %}<a href="{{ url_for('projects_allocate', session=session) }}">🎲 Allocate from records{% if nrej %} <span class="count-red">{{ nrej }} rejected</span>{% endif %}</a>{% endif %}
+  <a href="?session={{ session }}&view=mine" class="{{ 'on' if view=='mine' }}">⭐ My project students{% if mine %} ({{ mine|map(attribute='matrics')|map('length')|sum }}){% endif %}</a>
+</nav>
+<div class="tab-body">
+{% if view == 'import' and pending %}
+  <form method="post" action="{{ url_for('projects_import_confirm', session=session) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="box-blue"><b>{{ pending.file }}</b>: {{ pending.groups|length }} project groups, {{ pending.groups|map(attribute='matrics')|map('length')|sum }} students for <b>{{ pending.session }}</b>.
+      Confirm who each supervisor in the document is (different spellings of one person are already joined). Pressing Import <b>replaces</b> the {{ pending.session }} list.</div>
+    <div class="table-wrap" style="margin-top:.8rem"><table class="entry"><thead><tr><th>Name in the document</th><th>Is this lecturer…</th></tr></thead><tbody>
+    {% for n in pending.map|sort %}<tr><td><b>{{ n }}</b></td><td><select name="map_{{ loop.index0 }}" style="width:auto">
+      <option value="">— leave without a supervisor —</option><option value="new" {{ 'selected' if not pending.map[n] }}>＋ add “{{ n }}” to the Lecturers list</option>
+      {% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if pending.map[n]==s.id }}>{{ s.name }}</option>{% endfor %}</select></td></tr>{% endfor %}
+    </tbody></table></div>
+    <div class="row" style="margin-top:.8rem"><button class="btn green">📥 Import</button><button class="btn ghost" name="action" value="cancel">Cancel</button></div>
+  </form>
+
+{% elif not visible and not (view == 'mine' and mine) %}
+  <div class="al-empty">🕒 The {{ session }} project supervision list has not been published yet.</div>
+
+{% elif view == 'summary' %}
+  {% if not groups %}<div class="al-empty">{% if editor %}Nothing yet — <b>import your Word document</b> or add groups in ✏ Edit groups.{% else %}Nothing yet.{% endif %}</div>{% else %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>S/N</th><th>Supervisor</th><th class="c">HND projects</th><th class="c">HND students</th><th class="c">ND groups</th><th class="c">ND students</th><th class="c">Total</th></tr></thead><tbody>
+  {% for sp, v in summ.items() %}<tr><td class="c">{{ loop.index }}</td><td><b>{{ sp }}</b></td><td class="c">{{ v.HND[0] or '—' }}</td><td class="c">{{ v.HND[1] or '—' }}</td><td class="c">{{ v.ND[0] or '—' }}</td><td class="c">{{ v.ND[1] or '—' }}</td><td class="c"><b>{{ v.HND[1] + v.ND[1] }}</b></td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+
+{% elif view in ('hnd', 'nd', 'mine') %}
+  {% set list = hnd if view=='hnd' else (nd if view=='nd' else mine) %}
+  {% if not list %}<div class="al-empty">{{ 'You have no project students in ' ~ session ~ '.' if view=='mine' else 'Nothing here.' }}</div>{% endif %}
+  {% if view == 'mine' and list %}
+    {% set ns = namespace(n=0) %}{% for g in list %}{% if (pst.get(g.id) or {}).get('status') == 'pending' %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% set npend = ns.n %}
+    <form method="post" action="{{ url_for('projects_respond') }}" id="rsp" class="rsp-bar">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ session }}">
+      <div class="rsp-info">{% if npend %}<b class="rsp-wait">⏳ {{ npend }} project(s) waiting for you</b> — accept them, or reject with a reason (it goes to the Project Coordinator).{% else %}Tick students to put them in <b>one group project</b>, or tick a group to <b>split</b> it. You decide the groups.{% endif %}</div>
+      <div class="rsp-acts">
+        <label class="check" style="margin:0"><input type="checkbox" onclick="document.querySelectorAll('input[form=rsp][name=gid]').forEach(function(c){c.checked=this.checked}.bind(this))"> all</label>
+        <button class="pbtn" style="--c:#1B6B3A" name="action" value="accept">✅ Accept ticked</button>
+        <button class="pbtn" style="--c:#6d28d9" name="action" value="group" onclick="return confirm('Put the ticked students in ONE group project?')">👥 Make one group</button>
+        <button class="pbtn ghost" style="--c:#6d28d9" name="action" value="split">✂ Split group</button>
+        <input name="reason" id="rsp-reason" placeholder="reason, if rejecting">
+        <button class="pbtn ghost" style="--c:#b42318" name="action" value="reject" onclick="return rspReason()">✖ Reject ticked</button></div>
+    </form>
+  {% endif %}
+  {% if list and list|selectattr('individual')|list|length == list|length and view != 'mine' %}
+    {% set by = {} %}{% for g in list %}{% set k = g.supervisors|join(' & ') or '(no supervisor yet)' %}{% set _ = by.update({k: by.get(k, []) + g.matrics}) %}{% endfor %}
+    {% for sp, ms in by.items() %}<div class="al-block"><div class="al-bar"><b>{{ loop.index }}. SUPERVISOR: {{ sp|upper }}</b><span>{{ ms|length }} student(s) · individual projects</span></div>
+      <div class="table-wrap"><table class="al-t"><thead><tr><th class="c">S/N</th><th>Matric No.</th><th>Student's Full Name</th></tr></thead><tbody>
+      {% for m in ms|sort %}<tr><td class="c">{{ loop.index }}</td><td><b>{{ m }}</b></td><td>{{ nm(m) }}</td></tr>{% endfor %}</tbody></table></div></div>{% endfor %}
+  {% else %}
+    {% for g in list %}{% set t = tp.get(g.id) %}{% set stt = (pst.get(g.id) or {}).get('status', 'accepted') %}<div class="al-block grp {{ 'has-topic' if t }} {{ 'retry' if retry == g.id }} {{ 'st-' ~ stt if view == 'mine' }}" id="g{{ g.id }}"><div class="al-bar"><b>{% if view == 'mine' %}<input type="checkbox" form="rsp" name="gid" value="{{ g.id }}" class="gtick">{% endif %}<span class="gbadge">{{ g.programme }} {{ 'GROUP ' ~ g.no if not g.individual else 'INDIVIDUAL' }}</span> Supervisor: {{ g.supervisors|join(' & ') or '—' }}</b><span>{% if view == 'mine' %}{% if stt == 'pending' %}<span class="stchip pend">⏳ waiting for you</span>
+        <button class="pbtn mini" form="rsp" style="--c:#1B6B3A" name="action" value="accept:{{ g.id }}">Accept</button>
+        <button class="pbtn mini ghost" form="rsp" style="--c:#b42318" name="action" value="reject:{{ g.id }}" onclick="return rspReason()">Reject</button>
+        {% else %}<span class="stchip ok">✓ accepted</span>{% endif %} · {% endif %}{{ g.mode }} · {{ g.matrics|length }} student(s){% if g.remark %} · {{ g.remark }}{% endif %}</span></div>
+      <div class="table-wrap"><table class="al-t"><tbody>{% for m in g.matrics %}<tr><td class="c" style="width:3rem">{{ loop.index }}</td><td style="width:8rem"><b>{{ m }}</b></td><td>{{ nm(m) }}</td></tr>{% endfor %}</tbody></table></div>
+      {% if (view == 'mine' and stt != 'pending') or (t and view in ('hnd','nd')) %}
+      <form method="post" action="{{ url_for('topic_send') }}" class="topic-box">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="group_id" value="{{ g.id }}">
+        <input type="hidden" name="back" value="{{ url_for('projects', session=session, view=view) }}#g{{ g.id }}">
+        {% if t %}<div class="topic-ok">✅ <b>{{ t.topic }}</b><small>sent {{ t.sent_at|nicedate }}{% if t.sender %} by {{ t.sender }}{% endif %}</small></div>{% endif %}
+        {% if view == 'mine' %}<div class="topic-row"><input name="topic" placeholder="{{ 'Change the topic…' if t else 'Type the project topic for ' ~ ('this group' if not g.individual else 'this student') ~ '…' }}" {{ 'required' if not t }}>
+          <button class="pbtn" style="--c:#6d28d9">{{ '✏ Change' if t else '📤 Send to Coordinator' }}</button>
+          {% if t %}<button class="pbtn ghost" style="--c:#b42318" name="action" value="remove" formnovalidate onclick="return confirm('Remove this topic?')">Remove</button>{% endif %}</div>{% endif %}
+      </form>{% endif %}
+    </div>{% endfor %}
+  {% endif %}
+
+{% elif view == 'edit' and editor %}
+  <form method="post" action="{{ url_for('projects_save', session=session) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <details class="al-meta"><summary>📝 Heading details — notice to supervisors, HOD's name</summary>
+      <div class="field" style="margin-top:.5rem"><label>Notice</label><textarea name="notice" rows="2">{{ meta.notice }}</textarea></div>
+      <div class="field"><label>HOD's name (sign-off)</label><input name="hod_name" value="{{ meta.hod_name }}"></div></details>
+    <div class="al-block add"><div class="al-bar"><b>＋ ADD GROUPS / STUDENTS</b><span>matric numbers, commas or ranges (24NCE001 TO 24NCE006) · tick “one each” for individual projects</span></div>
+      <div class="table-wrap"><table class="al-t edit"><thead><tr><th>Programme</th><th>Mode</th><th>Supervisor</th><th>2nd supervisor</th><th>Students (matric numbers)</th><th class="c">One project each</th></tr></thead><tbody>
+      {% for i in range(3) %}<tr class="newrow"><td><select name="nprog_{{ i }}"><option>ND</option><option>HND</option></select></td>
+        <td><select name="nmode_{{ i }}"><option value="">from matric</option><option>Full Time</option><option>Part Time</option></select></td>
+        <td><select name="ns1_{{ i }}" data-add="staff"><option value="">—</option>{% for s in staff %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        <td><select name="ns2_{{ i }}" data-add="staff"><option value="">—</option>{% for s in staff %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        <td><textarea name="nm_{{ i }}" rows="1" placeholder="24NCE001 TO 24NCE006"></textarea></td>
+        <td class="c"><input type="checkbox" name="nind_{{ i }}" value="1"></td></tr>{% endfor %}</tbody></table></div></div>
+    {% for prog, lst in (('HND', hnd), ('ND', nd)) if lst %}
+    <div class="al-block"><div class="al-bar"><b>{{ prog }} II — {{ lst|length }} group(s)</b><span>edit matric numbers to move students; empty a box or tick Remove to delete a group</span></div>
+      <div class="table-wrap"><table class="al-t edit"><thead><tr><th>#</th><th>Programme</th><th>Mode</th><th>Supervisor</th><th>2nd supervisor</th><th>Students</th><th>Remark</th><th class="c">Remove</th></tr></thead><tbody>
+      {% for g in lst %}<tr>
+        <td class="c">{{ g.no }}</td>
+        <td><select name="prog_{{ g.id }}" style="width:auto" title="switch this group to ND or HND">{% for x in ('ND','HND') %}<option {{ 'selected' if g.programme==x }}>{{ x }}</option>{% endfor %}</select></td>
+        <td><select name="mode_{{ g.id }}">{% for x in ['Full Time','Part Time'] %}<option {{ 'selected' if g.mode==x }}>{{ x }}</option>{% endfor %}</select></td>
+        {% for k in (0, 1) %}<td><select name="s{{ k + 1 }}_{{ g.id }}" data-add="staff"><option value="">—</option>{% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if g.sup|length > k and g.sup[k].id==s.id }}>{{ s.name }}</option>{% endfor %}</select></td>{% endfor %}
+        <td><textarea name="m_{{ g.id }}" rows="{{ 1 if g.matrics|length < 4 else 2 }}">{{ g.matrics|join(', ') }}</textarea>
+          <small class="muted">{% for m in g.matrics %}{{ names.get(m) or '⚠ ' ~ m }}{{ '; ' if not loop.last }}{% endfor %}</small></td>
+        <td><input name="r_{{ g.id }}" value="{{ g.remark }}" style="width:7rem"></td>
+        <td class="c"><input type="checkbox" name="del_{{ g.id }}"></td></tr>{% endfor %}
+      </tbody></table></div></div>
+    {% endfor %}
+    <div class="al-save"><button class="btn green">💾 Save supervision</button><span class="muted">Names come from the Student Register; ⚠ = name not found yet.</span></div>
+  </form>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>
+function rspReason(){ var r=document.getElementById('rsp-reason'); if(!r) return true;
+  if(!r.value.trim()){ var v=prompt('Why are you rejecting? (the Project Coordinator will see this)'); if(!v||!v.trim()) return false; r.value=v; }
+  return confirm('Send back to the Project Coordinator?'); }
+</script>{% endblock %}

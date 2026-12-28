@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My account</h1>
+<div class="grid g2">
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="password">
+    <h2>{{ 'Set a new password' if me.must_change else 'Change password' }}</h2>
+    {% if me.must_change %}<p class="flash warn">For security, choose your own password before using the app.</p>{% endif %}
+    <div class="field"><label>Current password</label><input type="password" name="old" required></div>
+    <div class="field"><label>New password (4+ characters)</label><input type="password" name="new" required></div>
+    <div class="field"><label>Confirm new password</label><input type="password" name="confirm" required></div>
+    <button class="btn green">Change password</button>
+  </form>
+
+  <form class="card sec-card" method="post" id="sec">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="security">
+    <h2>🔐 Security question</h2>
+    {% if sec_preset(me) %}<p class="flash warn" style="margin-top:0">⚠ Your security question is still the one the app set at install (<b>{{ me.sec_q }}</b>, answer <b>Aduke</b>). Set your own now.</p>{% endif %}
+    {% if me.sec_q %}<p class="muted" style="margin-top:0">Yours now: <b>{{ me.sec_q }}</b> — change it below if you wish.</p>
+    {% else %}<p class="flash warn" style="margin-top:0">Set it now — it lets you reset your password yourself if you forget it.</p>{% endif %}
+    {% set cur_q = me.sec_q %}{% set req_a = not me.sec_q %}{% include '_secq.html' %}
+    <div class="field"><label>Your current password (to confirm it is you)</label><input type="password" name="old" required></div>
+    <button class="btn green">Save security question</button>
+  </form>
+
+  {% include '_passkeys.html' %}
+  {% include '_mail_account.html' %}
+  {% include '_ai_key.html' %}
+
+  <div>
+  <form class="card" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="signature">
+    <h2>My signature</h2>
+    <p class="muted" style="margin-top:0">Needed to submit{% if is_reviewer %} and approve{% endif %} results. Sign on white paper, snap it, and upload (PNG or JPG). It is printed on the score sheets.</p>
+    {% if sig %}<div style="border:1px dashed var(--line);border-radius:10px;padding:.5rem;text-align:center;margin-bottom:.6rem;background:#fff">
+      <img src="{{ url_for('signature', user_id=me.id) }}?v={{ range(1,99999)|random }}" alt="Signature" style="max-height:80px;max-width:100%"></div>{% endif %}
+    <div class="field"><input type="file" name="signature" accept="image/png,image/jpeg" required></div>
+    <button class="btn">{{ 'Replace signature' if sig else 'Upload signature' }}</button>
+  </form>
+
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="profile">
+    <h2>Profile</h2>
+    <p class="muted" style="margin-top:0">Username: <b>{{ me.username }}</b> · Role: <b>{{ ROLES[me.role] }}</b></p>
+    <div class="field"><label>Full name on sheets</label><input type="text" name="full_name" value="{{ me.full_name }}" required></div>
+    <button class="btn ghost">Save name</button>
+  </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{# v5.6 sliding advert strip: ads = list, closable = staff strip #}
+{% if ads %}{% set dur = [22, (ads|map(attribute='text')|join(' ')|length) * 0.27]|max %}
+<div class="ad-tick{{ ' ad-strip' if closable }}" id="{{ 'ad-strip' if closable else 'ad-login' }}">
+  <span class="ad-lab">📢 ADVERT</span>
+  <div class="ad-run"><div class="ad-move" style="animation-duration:{{ '%.0f'|format(dur) }}s">
+    {% for a in ads %}<span>{{ a.text }}</span><i>•</i>{% endfor %}<a href="https://wa.me/{{ ad_wa() }}" target="_blank" rel="noopener">📞 WhatsApp {{ ad_phone() }}</a>
+  </div></div>
+</div>
+{% endif %}

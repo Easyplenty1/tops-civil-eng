@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#b45309,#f59e0b)">❓</span><div><h1>Questions from your notes</h1>
+    <p>How the app makes a test, CBT exam questions and theory exam questions — each with its answers — from the notes you upload. No internet is needed.</p></div></div>
+  <div class="spacer"></div>
+  {% if has_pdf %}<a class="btn gold" href="{{ url_for('static', filename='guides/Questions_from_notes_guide.pdf') }}" download>⬇ Printable guide (PDF)</a>{% endif %}
+  <a class="btn ghost" href="{{ url_for('class_hub') }}">← Materials &amp; assignments</a>
+</div>
+
+<div class="card gd">
+  <h2>1 · Prepare your notes (the better the notes, the better the questions)</h2>
+  <ul>
+    <li><b>Typed, not scanned.</b> The app reads PDF, Word (.docx) and PowerPoint (.pptx) files that have real text. A scanned copy or a photo is only pictures — nothing can be read from it.</li>
+    <li><b>Headings for each topic</b>, e.g. <i>SIGHT DISTANCE</i>, <i>HORIZONTAL ALIGNMENT</i>. The questions are spread over these areas.</li>
+    <li><b>Definitions written as “X is …”</b>, e.g. “Camber is the slope provided to the road surface …”. They become “Define …” questions and their answers.</li>
+    <li><b>Lists</b> (“The functions of kerbs are: …” or bullet points) become “State FOUR …” questions.</li>
+    <li><b>Worked examples</b> written as <i>Example 3.1 … Solution …</i> become calculation questions, with the full solution in the marking guide.</li>
+    <li>For the exam to cover the curriculum, upload the curriculum of the course under Course Allocation → 📚 Curriculum (its General Objectives become the areas).</li>
+  </ul>
+</div>
+
+<div class="card gd">
+  <h2>2 · Upload the notes</h2>
+  <ol>
+    <li>Menu → <b>📚 Materials &amp; assignments</b> → <b>Upload materials</b>.</li>
+    <li>Choose the course, give a title, choose the file, press <b>⬆ Upload</b>. The students of that class can download it too.</li>
+    <li>Under <b>My materials</b> every readable file shows three buttons: <span class="pill gd-b">✍ Test</span> <span class="pill gd-b">🖥 CBT</span> <span class="pill gd-b">📝 Theory</span>.</li>
+  </ol>
+</div>
+
+<div class="grid g3">
+<div class="card gd">
+  <h2>✍ A test for the class</h2>
+  <ol>
+    <li>Press <b>✍ Test</b> on the material.</li>
+    <li>Choose <b>From</b> page and <b>To</b> page (e.g. what you taught this week — the app remembers <i>where we stopped</i>).</li>
+    <li>Type how many <b>objective</b> and <b>fill-in-the-gap</b> questions, the <b>minutes</b> and a name.</li>
+    <li>Press <b>✍ Create the test</b>. Every question comes with its answer: the correct option is marked, and a gap may accept more than one answer (e.g. “80 / eighty”).</li>
+    <li>The test opens in the editor: check, change or delete any question, then <b>Start</b> it in Live class. Students write it on their phones and it is marked at once.</li>
+    <li>Keep it: <b>⬇ Save questions (Excel)</b>, <b>⧉ Use again</b>, or <b>→ Add to CBT</b>.</li>
+  </ol>
+  {% if not live_on %}<p class="flash warn" style="margin:.4rem 0 0">Live class is turned off by the Admin, so the ✍ Test button is hidden.</p>{% endif %}
+</div>
+<div class="card gd">
+  <h2>🖥 CBT exam questions</h2>
+  <ol>
+    <li>Press <b>🖥 CBT</b> on the material.</li>
+    <li>Choose the pages and the course units. The table <b>Areas to cover</b> shows each area (General Objective or heading), the pages found and how many questions it gets. ⚠ marks an area this material does not cover.</li>
+    <li>Choose <b>Add to</b> the questions you have, or <b>Replace</b> them, and press <b>Create</b>.</li>
+    <li>They go into <b>Exam Questions → 🖥 CBT</b>. The answer of each question is in the Excel file: <b>TRUE in column C</b>.</li>
+  </ol>
+</div>
+<div class="card gd">
+  <h2>📝 Theory exam + marking guide</h2>
+  <ol>
+    <li>Press <b>📝 Theory</b> on the material and choose the pages.</li>
+    <li><b>Question style</b>: <i>Simple</i> — (a) and (b); or <i>Detailed</i> — like Question 1, with roman parts under (a) and under (b), your choice up to (vi).</li>
+    <li>Tick <b>Add calculation parts from the worked examples</b> to get calculations.</li>
+    <li>Press <b>Create</b>. The paper follows the department rule (2 units: 6 printed, answer 4, 15 marks each; 3 units: 7 printed, answer 5, 12 marks each; Question 1 compulsory).</li>
+    <li>The <b>MARKING GUIDE AND SOLUTIONS</b> is filled at once: definitions, lists, explanations, and the full working of every calculation.</li>
+  </ol>
+</div>
+</div>
+
+<div class="card gd">
+  <h2>3 · Your own typed questions: ✍ Fill the marking guide from the notes</h2>
+  <p>If you typed or uploaded your own question paper, open it in <b>Exam Questions</b>. On the right, <b>✍ Fill the marking guide from the notes</b> finds every empty answer in your uploaded notes of that course. Your own answers are kept unless you tick <i>also replace answers already written</i>. Anything the notes do not cover stays empty and is listed for you.</p>
+</div>
+
+<div class="card gd warnbox">
+  <h2>4 · Always check before you submit</h2>
+  <ul>
+    <li>The app picks the questions and answers from your own sentences — read every one.</li>
+    <li>A “Write short notes on …” answer is the closest sentences in the notes; improve it if needed.</li>
+    <li>A calculation with <b>different numbers</b> from the worked example gets “Same method as Example … ” with the steps: rework it with the question's values.</li>
+    <li>If the notes are too short, the app tells you which question got fewer parts — add them yourself, or choose more pages.</li>
+    <li>Then press <b>Submit to HOD / Examiner</b> as usual.</li>
+  </ul>
+</div>
+<style>
+.gd h2{margin-top:0;font-size:1.05rem}.gd li{margin:.25rem 0;line-height:1.45}.gd ol,.gd ul{padding-left:1.2rem;margin:.3rem 0}
+.gd-b{background:#fef3c7;color:#92400e}.warnbox{border-left:4px solid #f59e0b}
+.grid.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;margin-bottom:1rem}
+</style>
+{% endblock %}

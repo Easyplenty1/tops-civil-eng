@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem">
+  <h1 style="margin:0">🎨 {{ d.title }}</h1>
+  <a class="btn ghost small" href="{{ url_for('draw_home') }}">← AI in class</a>
+</div>
+<p class="muted small">{{ d.code or '' }} {{ d.ctitle or '' }} · {{ d.created_at[:16] }}{% if d.kind == 'photo' %} · realistic picture{% endif %}{% if d.board_at %} · <b>📺 on the board</b>{% endif %}</p>
+<div class="draw-stage" id="draw-stage"><img id="draw-img" src="{{ url_for('draw_img', did=d.id) }}" alt="{{ d.title }}"></div>
+<div class="row" style="gap:.5rem;flex-wrap:wrap;margin:.8rem 0">
+  <button class="btn green" type="button" onclick="var s=document.getElementById('draw-stage');s.requestFullscreen?s.requestFullscreen():null">⛶ Big screen</button>
+  {% if own %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="board"><button class="btn {{ 'gold' if not d.board_at else 'ghost' }}">{{ '📺 Put on the class board' if not d.board_at else '📺 Take off the board' }}</button></form>{% endif %}
+  <button class="btn ghost" type="button" id="dl-png">⬇ PNG</button>
+  <a class="btn ghost" href="{{ url_for('draw_pdf', did=d.id) }}">⬇ PDF</a>
+  <a class="btn ghost" href="{{ url_for('draw_docx', did=d.id) }}">⬇ Word</a>
+  {% if own and d.code %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save"><button class="btn ghost">📚 Keep in the course materials</button></form>{% endif %}
+  {% if own %}<form method="post" style="display:inline" onsubmit="return confirm('Delete this drawing?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete"><button class="btn ghost">🗑</button></form>{% endif %}
+</div>
+{% if own and d.kind == 'diagram' %}<form class="card" method="post" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='⏳ Redrawing…'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="redraw">
+  <div class="field" style="margin:0 0 .5rem"><label>✏ Change something</label><input type="text" name="fix" required placeholder="e.g. bigger labels; add the angle θ; show the side drain; write e = 0.07"></div>
+  <button class="btn green">🎨 Redraw</button>
+  {% if kids %}<span class="small muted"> Changed versions: {% for k in kids %}<a href="{{ url_for('draw_view', did=k.id) }}">#{{ loop.index }}</a> {% endfor %}</span>{% endif %}
+</form>{% endif %}
+<p class="small muted">Asked: {{ d.prompt }}</p>
+<script>
+document.getElementById('dl-png').onclick = function () {
+  var img = document.getElementById('draw-img'), c = document.createElement('canvas');
+  var w = img.naturalWidth || 1200, h = img.naturalHeight || 800; if (w < 1600) { h = Math.round(h * 1600 / w); w = 1600; }
+  c.width = w; c.height = h; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+  var a = document.createElement('a'); a.download = {{ ((d.code or 'drawing')|replace(' ', '') ~ '_' ~ d.id ~ '.png')|tojson }}; a.href = c.toDataURL('image/png'); a.click();
+};
+</script>
+{% endblock %}

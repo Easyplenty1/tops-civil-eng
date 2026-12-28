@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🖥 Desktop backup restored</h1>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ s.added }}</b><span>Results added</span></div>
+  <div class="stat gold"><b>{{ s.replaced }}</b><span>Replaced (no duplicates)</span></div>
+  <div class="stat"><b>{{ s.exact }}/{{ s.students }}</b><span>Students identical to the desktop</span></div>
+  <div class="stat"><b>{{ s.reg_new }}</b><span>New names in Student Register</span></div>
+</div>
+<div class="card">
+  <p style="margin-top:0">File <b>{{ s.file }}</b>{% if s.date %} (made {{ s.date }}){% endif %} → account of <b>{{ s.owner.full_name }}</b> (@{{ s.owner.username }}).</p>
+  <ul style="padding-left:1.1rem;margin:.3rem 0">
+    {% if s.defaults %}<li>Tab 2 starting values for new sheets: CA {{ s.defaults.ca_pct|n }}%, TEST {{ s.defaults.test_pct|n }}%, CBT {{ s.defaults.cbt_pct|n }}%; max limits CA {{ s.defaults.ca_max|n }}, TEST {{ s.defaults.test_max|n }}, CBT {{ s.defaults.cbt_max|n }} (0 = no limit). Each restored result keeps its own percentages, limits and bonuses.</li>{% endif %}
+    {% if s.folders %}<li>Folders: {{ s.folders|join(', ') }}.</li>{% endif %}
+    {% if s.reg_upd %}<li>{{ s.reg_upd }} register entr{{ 'y' if s.reg_upd == 1 else 'ies' }} filled in where the name/mode was blank (names already in the web register were kept).</li>{% endif %}
+    {% if s.sig %}<li>The signature from the desktop backup was set for this account.</li>{% endif %}
+    {% if s.locked %}<li style="color:#b42318">{{ s.locked }} result(s) were not replaced because the web copy is under review or approved.</li>{% endif %}
+    {% if s.tab4 %}<li class="muted">{{ s.tab4 }} Tab 4 auto-snapshots were not brought in — they are copies of results restored above.</li>{% endif %}
+    <li class="muted">Restored results are <b>drafts</b>: open them, check, and submit them for review on the web.</li>
+  </ul>
+  <div class="row" style="margin-top:.6rem"><a class="btn green-dk" href="{{ url_for('saved_work') }}">📂 Open Load Saved Work</a>
+    <a class="btn ghost" href="{{ url_for('backups_page') }}">Back to Backup &amp; Restore</a></div>
+</div>
+<div class="card">
+  <h2>Course by course</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Course</th><th>Level / semester / session</th><th class="num">Students</th><th class="num">Identical</th><th>Folder</th><th>Desktop saved</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for r in report %}
+      <tr{% if r.kind == 'skip' %} class="muted"{% endif %}>
+        <td>{{ loop.index }}</td>
+        <td>{% if r.sheet_id %}<a href="{{ url_for('sheet_view', sheet_id=r.sheet_id, tab='results') }}"><b>{{ r.code }}</b></a>{% else %}<b>{{ r.code }}</b>{% endif %}<br><small>{{ r.title }}</small></td>
+        <td>{{ r.level }}{% if r.programme %} ({{ r.programme }}){% endif %} · {{ r.semester }} · {{ r.session }}</td>
+        <td class="num">{{ r.n }}</td>
+        <td class="num">{% if r.exact == r.n %}<span style="color:#1d7a46;font-weight:700">✓ all</span>{% else %}<span style="color:#b42318;font-weight:700">{{ r.exact }}</span>{% endif %}</td>
+        <td>{{ r.folder }}</td><td><small>{{ r.saved_at }}</small></td>
+        <td>{% if r.kind == 'add' %}<span class="tag ok">added</span>{% elif r.kind == 'rep' %}<span class="tag warn">replaced</span>{% else %}<small>{{ r.result }}</small>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+{% endblock %}

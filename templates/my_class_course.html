@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>👥 {{ c.code }} {{ c.title }} <small class="muted">· {{ c.level }}{% if c.cls %} · {{ c.cls }}{% endif %} · {{ c.semester }} {{ c.session }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('my_class_course', session=c.session, semester=c.semester, code=c.code, level=c.level, x='xlsx') }}">⬇ Excel</a>
+  <a class="btn ghost small" href="{{ url_for('my_classes') }}">← My classes</a></div>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ ros|length }}</b><span>On the list</span></div>
+  <div class="stat"><b>{{ ros|selectattr('kind', 'equalto', 'class')|list|length }}</b><span>Class</span></div>
+  <div class="stat red"><b>{{ ros|selectattr('kind', 'equalto', 'rerun')|list|length }}</b><span>Rerunners</span></div>
+  <div class="stat blue"><b>{{ days|length }}</b><span>Lectures taken · {{ tests|length }} test(s)</span></div>
+</div>
+{% if service %}<div class="flash warn">🤝 Service course — its students are not in our Student Register. Paste or upload its class list below once; it is used for every lecture, test, material and assignment of this course.</div>{% endif %}
+<div class="grid g2">
+<div class="card">
+  <div class="table-wrap" style="max-height:70vh;overflow:auto"><table class="al-t"><thead><tr><th>#</th><th>Matric No</th><th>Name</th><th>On the list as</th><th class="c">Present</th><th class="c">Tests</th><th></th></tr></thead><tbody>
+  {% for r in ros %}<tr class="{{ 'rerun' if r.kind == 'rerun' }}"><td>{{ loop.index }}</td><td>{{ r.matric }}{% if r.form %} <small class="muted">Form No.</small>{% endif %}</td><td>{{ r.name }}</td>
+    <td>{% if r.kind == 'rerun' %}<span class="tag rr">RERUN</span>{% else %}{{ KIND.get(r.kind, r.kind) }}{% endif %}</td>
+    <td class="c">{% if days %}{{ r.present }}/{{ days|length }} <small class="muted">({{ r.pct }}%)</small>{% else %}—{% endif %}</td>
+    <td class="c">{{ r.tests }}/{{ tests|length }}</td>
+    <td>{% if r.kind not in ('class', 'rerun') %}<form method="post" class="no-draft" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% for k in ('session', 'semester', 'code', 'level', 'programme') %}<input type="hidden" name="{{ k }}" value="{{ c[k] }}">{% endfor %}
+      <input type="hidden" name="act" value="remove"><input type="hidden" name="matric" value="{{ r.matric }}"><button class="btn small ghost" onclick="return confirm('Take {{ r.matric }} off this list?')">✕</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Nobody on the list yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+<form class="card no-draft" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for k in ('session', 'semester', 'code', 'level', 'programme') %}<input type="hidden" name="{{ k }}" value="{{ c[k] }}">{% endfor %}
+  <input type="hidden" name="act" value="add">
+  <h2 style="margin-top:0">＋ Add students to this list</h2>
+  <p class="muted" style="margin-top:0;font-size:.85rem">{{ 'The class list of the department we serve.' if service else 'A late registration, a student from another set taking this course, or a new student with only a Form No.' }} One per line: <b>Matric No. (or Form No.) and Name</b>.</p>
+  <div class="field"><textarea name="people" rows="7" placeholder="24MEC001 ADEBAYO JOHN&#10;24MEC002 OLA SADE&#10;2025/ND/0123 BELLO MUSA"></textarea></div>
+  <div class="field"><label>or upload a list <small class="muted">(Excel / CSV / Word / PDF with Matric No. or Form No. and Name)</small></label><input type="file" name="file"></div>
+  <button class="btn green">＋ Add to the list</button>
+  <p class="muted" style="font-size:.78rem;margin:.6rem 0 0">The class comes from the Student Register by itself, and rerunners are found from the earlier results (matric year below the set, or failed this course). A student who was refused at the door can also be admitted from the attendance / test screen with ✓ Admit.</p>
+</form>
+</div>
+{% endblock %}

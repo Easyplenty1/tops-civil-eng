@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>⚑ {{ c.matric }} · {{ c.code }}</h1><div class="spacer"></div><span class="cp-st {{ c.status }}">{{ ST[c.status] }}</span>
+  <a class="btn ghost small" href="{{ url_for('complaint_list') }}">← Complaints</a></div>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b style="font-size:1.1rem">{{ c.name }}</b><span>{{ c.matric }}</span></div>
+  <div class="stat"><b style="font-size:1.1rem">{{ c.code }}</b><span>{{ c.level }} · {{ c.semester }} {{ c.session }}</span></div>
+  <div class="stat gold"><b>{{ c.score or 'ABS' }}</b><span>Score when complained</span></div>
+  <div class="stat {{ 'blue' if cur and (cur.total|string) != c.score else '' }}"><b>{{ (cur.total if cur.total is not none else 'ABS') if cur else '—' }}</b><span>Score now{% if cur and (cur.total|string) != (c.score or 'None') %} (changed){% endif %}</span></div>
+</div>
+<div class="card">{% include "_cp_thread.html" %}
+{% if can %}<form method="post" class="cp-reply"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="body" rows="3" maxlength="1500" placeholder="Reply to the student…"></textarea>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap">
+    <button class="btn green" name="act" value="reply">Send reply</button>
+    {% if c.status != 'SOLVED' %}<button class="btn gold" name="act" value="solved">✅ Reply and mark solved</button>
+    {% else %}<button class="btn ghost" name="act" value="reopen">Open again</button>{% endif %}
+    {% if c.sheet_id %}<a class="btn ghost" href="{{ url_for('sheet_view', sheet_id=cur.id if cur else c.sheet_id, tab='results') }}">📄 Open the result</a>{% endif %}</div>
+  <p class="muted" style="font-size:.8rem;margin:.4rem 0 0">To change the score: open the result → ✏ Correct and resend. The student sees the new score at once.</p></form>
+{% else %}<p class="muted" style="margin:.6rem 0 0">Only the lecturer of this result and the HOD reply.</p>{% endif %}</div>
+{% endblock %}

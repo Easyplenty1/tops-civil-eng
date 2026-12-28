@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+{% set hide_ad = true %}
+<div class="vf-wrap">
+<div class="vf-head"><span class="vf-ic">🔳</span><div><h1>Result verification</h1><p>{{ inst }}</p></div></div>
+<form class="vf-form" method="get" action="{{ url_for('verify_home') }}">
+  <input name="code" value="{{ code }}" placeholder="Code under the QR (8 letters/numbers)" maxlength="12" autocapitalize="characters" required>
+  <button class="btn green">Check</button></form>
+{% if asked and not item %}
+  <div class="vf-bad">❌ <b>Not found.</b> No official result has the code <b>{{ code }}</b>. The printout may be fake or the code was typed wrongly.</div>
+{% elif item and item.kind == 'sheet' %}
+  {% set s = item.cur %}
+  {% if item.s.status == 'REPLACED' %}<div class="vf-warn">⚠ <b>This printout is an OLD copy.</b> The lecturer corrected and resent this result. The current, official scores are shown below — compare with them.</div>
+  {% else %}<div class="vf-ok">✅ <b>Genuine.</b> This result is in the department's records. Compare every score on the paper with the scores below.</div>{% endif %}
+  <div class="card vf-card">
+    <h2>{{ s.course_code }} {{ s.course_title }}</h2>
+    <p class="muted">{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.semester }} semester {{ s.session }} · {{ s.units }} unit(s) · by {{ s.owner_name }} · sent {{ (s.submitted_at or '')[:10] }}</p>
+    <form method="get" class="row" style="gap:.4rem;margin-bottom:.5rem"><input name="m" value="{{ q }}" placeholder="Find a matric number"><button class="btn small ghost">Find</button>{% if q %}<a class="btn small ghost" href="?">Show all</a>{% endif %}</form>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>S/N</th><th>Matric No</th><th>Name</th><th class="c">Total</th><th class="c">Grade</th></tr></thead><tbody>
+    {% for r in item.rows if not q or q in (r.matric|string).upper() %}<tr><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td><td class="c"><b>{{ r.total if r.total is not none else 'ABS' }}</b></td><td class="c">{{ r.grade }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">{{ 'That matric number is not on this result.' if q else 'No students.' }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% set sg = sign_of(item.cur) %}
+    <div class="rs-sign"><div class="rs-sig {{ 'miss' if not sg.lec_sig }}">{% if sg.lec_sig %}<img src="{{ url_for('verify_sig', code=code, who='lec') }}" alt="Lecturer's signature">{% else %}<span class="rs-none">✖ No signature</span>{% endif %}<b>Lecturer’s Sign/Date: {{ sg.lec_date or '' }}</b><small>{{ s.owner_name }}</small></div>
+      {% if sg.hod_sig %}<div class="rs-sig"><img src="{{ url_for('verify_sig', code=code, who='hod') }}" alt="HOD's signature"><b>HOD’s Sign/Date: {{ sg.hod_date }}</b><small>{{ sg.hod_name }}</small></div>{% endif %}</div>
+    <p class="muted" style="font-size:.85rem;margin:.5rem 0 0">The signatures on the paper must match these.</p></div>
+{% elif item and item.kind == 'student' %}
+  {% if item.terms %}<div class="vf-ok">✅ <b>Genuine.</b> These are the official results of this student in the department's records. Compare every score on the paper with them.</div>
+  {% else %}<div class="vf-warn">⚠ The code is real, but no released result is held for this student now.</div>{% endif %}
+  <div class="card vf-card"><h2>{{ item.name }}</h2><p class="muted">{{ item.matric }}{% if item.whole and item.terms %} · CGPA <b>{{ '%.2f'|format(item.cgpa) }}</b> · {{ item.cls }}{% endif %}</p>
+  {% for t in item.terms %}<h3 class="vf-term">{{ t.level }} · {{ t.semester }} semester {{ t.session }} <small class="muted">GPA {{ '%.2f'|format(t.gpa) }}</small></h3>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th>Title</th><th class="c">Units</th><th class="c">Score</th><th class="c">Grade</th></tr></thead><tbody>
+    {% for r in t.rows %}<tr><td><b>{{ r.course_code }}</b></td><td>{{ r.course_title }}</td><td class="c">{{ r.units }}</td><td class="c"><b>{{ r.total if r.total is not none else 'ABS' }}</b></td><td class="c">{{ r.grade }}</td></tr>{% endfor %}
+    </tbody></table></div>{% endfor %}</div>
+{% elif not asked %}
+  <p class="muted">Scan the QR code on a printed result or transcript, or type the code printed under it.</p>
+{% endif %}
+</div>
+{% endblock %}

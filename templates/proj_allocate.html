@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#6d28d9,#ec4899)">🎲</span><div><h1>Project Allocation</h1>
+    <p>{{ session }} projects · share students from their records among the lecturers ·
+      {% if pend %}<b>{{ pend }}</b> waiting for lecturers to accept{% else %}nothing waiting{% endif %}{% if rejected %} · <b style="color:#b42318">{{ rejected|length }} rejected</b>{% endif %}</p></div></div>
+  <div class="row" style="gap:.5rem">
+    <form class="al-pick" method="get"><select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==session }}>{{ x }}</option>{% endfor %}</select></form>
+    <a class="btn ghost small" href="{{ url_for('projects', session=session) }}">← Project Supervision</a></div>
+</div>
+{% set rc = reuse_ctx('proj', session) %}{% include '_reuse_box.html' %}
+<nav class="tabs">
+  <a href="?session={{ session }}&view=new" class="{{ 'on' if view=='new' }}">🎲 New allocation</a>
+  <a href="?session={{ session }}&view=rejected" class="{{ 'on' if view=='rejected' }}">↩ Rejected{% if rejected %} <span class="count-red">{{ rejected|length }}</span>{% endif %}</a>
+  <a href="?session={{ session }}&view=history" class="{{ 'on' if view=='history' }}">🕘 Rejection record ({{ hist|length }})</a>
+</nav>
+<div class="tab-body">
+{% if view == 'rejected' %}
+  {% if not rejected %}<div class="al-empty">🎉 No rejected projects.</div>{% endif %}
+  {% for g in rejected %}{% set h = hist|selectattr('group_id','equalto',g.id)|first %}
+  <div class="al-block"><div class="al-bar"><b><span class="gbadge">{{ g.programme }} {{ 'INDIVIDUAL' if g.individual else 'GROUP' }}</span>
+      Rejected by {{ h.staff_name if h else '?' }}</b><span>{{ h.at|nicedate if h }}</span></div>
+    <div style="padding:.6rem .9rem">
+      <p style="margin:0 0 .5rem"><b>Reason:</b> {{ h.reason if h else '—' }}</p>
+      <p style="margin:0 0 .6rem">{% for m in g.matrics %}<b>{{ m }}</b> {{ names.get(m, '') }}{{ '; ' if not loop.last }}{% endfor %}</p>
+      <form method="post" class="row" style="gap:.4rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="reassign"><input type="hidden" name="group_id" value="{{ g.id }}"><input type="hidden" name="session" value="{{ session }}">
+        <select name="staff_id" required style="width:auto" data-add="staff"><option value="">Give this project to…</option>
+          {% for s in staff if not h or s.id != h.staff_id %}<option value="{{ s.id }}">{{ s.name }} ({{ load.get(s.id, 0) }} students)</option>{% endfor %}</select>
+        <button class="pbtn" style="--c:#6d28d9">➜ Give to this lecturer</button></form></div></div>
+  {% endfor %}
+
+{% elif view == 'history' %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Date</th><th>Student(s)</th><th>Rejected by</th><th>Reason</th><th>Given to</th></tr></thead><tbody>
+  {% for h in hist %}<tr><td><small>{{ h.at|nicedate }}</small></td><td>{{ h.matrics }}</td><td>{{ h.staff_name }}</td><td>{{ h.reason }}</td><td>{{ h.reassigned_to or '—' }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted c">No rejections.</td></tr>{% endfor %}</tbody></table></div>
+
+{% else %}
+  {% set p = plan or {} %}
+  <form method="post" class="cmd cmd-tools" style="margin-bottom:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ session }}">
+    <header><span class="cmd-ic">🎓</span><div><h3>1 · Where are the students?</h3><p>{{ session }} final-year projects come from the year before</p></div></header>
+    <div class="form-grid">
+      <div class="field"><label>Students from</label><select name="source" id="src">
+        <option value="results" {{ 'selected' if p.source in (none, 'results') }}>Their results</option>
+        <option value="register" {{ 'selected' if p.source=='register' }}>The Student Register</option>
+        <option value="list" {{ 'selected' if p.source=='list' }}>A list I type / paste</option></select></div>
+      <div class="field"><label>Class</label><select name="level">{% for lv, t in (('HND I','HND I → HND II projects'), ('ND I','ND I → ND II projects')) %}<option value="{{ lv }}" {{ 'selected' if p.level==lv }}>{{ t }}</option>{% endfor %}</select></div>
+      <div class="field src-res"><label>Semester</label><select name="semester">{% for x, t in (('Second','Second Semester'), ('First','First Semester'), ('Both','Both semesters')) %}<option value="{{ x }}" {{ 'selected' if p.semester==x }}>{{ t }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Session of those records</label><select name="src_session">{% for x in sessions %}<option {{ 'selected' if x == (p.src_session or src_default) }}>{{ x }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="field src-list"><label>Matric numbers (commas, lines or ranges like 24HCE001 TO 24HCE040)</label><textarea name="list" rows="2">{{ p.list }}</textarea></div>
+    <label class="check"><input type="checkbox" name="reruns" value="1" {{ 'checked' if plan is none or p.reruns }}> Include rerunners who have <b>not passed a project</b> before (from the Student Register)</label>
+    <p class="cmd-note" style="margin-top:.2rem">Failed students are included. A student who is <b>ABS in both semesters</b> of that year is left out. Students already in a {{ session }} project are skipped.</p>
+
+    <header style="margin-top:1rem"><span class="cmd-ic">🃏</span><div><h3>2 · How to share them</h3><p>dealt like cards, so the good students do not all go to one lecturer</p></div></header>
+    <div class="row" style="gap:1.2rem;align-items:flex-end">
+      <div class="field" style="margin:0"><label>Give each lecturer, per round</label>
+        <div class="seg3">{% for b in (1, 2, 3) %}<label><input type="radio" name="batch" value="{{ b }}" {{ 'checked' if (p.batch or 1) == b }}><span>{{ b }}-{{ b }}</span></label>{% endfor %}</div></div>
+      <div class="field" style="margin:0"><label>Order before sharing</label><select name="order" style="width:auto">
+        <option value="results" {{ 'selected' if p.order in (none, 'results') }}>By results — best first, snake order (recommended)</option>
+        <option value="matric" {{ 'selected' if p.order=='matric' }}>By matric number</option>
+        <option value="random" {{ 'selected' if p.order=='random' }}>Random mix</option></select></div>
+    </div>
+    <p class="cmd-note">Snake order: round 1 goes lecturer 1 → last, round 2 goes last → 1, and so on — every lecturer gets a fair mix. The last short round is given one by one.</p>
+
+    <header style="margin-top:1rem"><span class="cmd-ic">🧑‍🏫</span><div><h3>3 · Which lecturers?</h3><p>the number shows the students each already has in {{ session }}</p></div></header>
+    <div class="alc-lecs">{% for s in staff %}<label><input type="checkbox" name="lecturers" value="{{ s.id }}" {{ 'checked' if plan is none or s.id in p.lecturers }}><span>{{ s.name }}<small>{{ load.get(s.id, 0) }}</small></span></label>{% endfor %}</div>
+    <div class="row" style="margin-top:.9rem;gap:.5rem"><button class="pbtn" style="--c:#0f766e" name="action" value="preview">👁 Preview — count the students</button>
+      <label class="check" style="margin:0"><input type="checkbox" onclick="document.querySelectorAll('.alc-lecs input').forEach(function(c){c.checked=this.checked}.bind(this))" checked> all lecturers</label></div>
+  </form>
+
+  {% if plan %}
+  <div class="al-block" style="padding:.9rem">
+    <h2 style="margin:.1rem 0 .7rem">Before you start — {{ plan.level }} {{ plan.semester|lower }}{{ ' semesters' if plan.semester == 'Both' else ' semester' }} {{ plan.src_session }} → {{ plan.programme }} II projects {{ plan.target }}</h2>
+    {% for n in plan.notes %}<div class="flash warn">{{ n }}</div>{% endfor %}
+    <div class="alc-grid">
+      <div class="alc-stat"><b>{{ plan.found }}</b><small>students found</small></div>
+      <div class="alc-stat bad"><b>{{ plan.absent|length }}</b><small>left out — ABS in both semesters</small></div>
+      <div class="alc-stat warn"><b>{{ plan.rerun_in|length }}</b><small>rerunners included</small></div>
+      <div class="alc-stat"><b>{{ plan.done|length + plan.already|length }}</b><small>skipped — project already passed / already allocated</small></div>
+      <div class="alc-stat" style="border-color:#1B6B3A"><b>{{ plan.keep }}</b><small>to share among <b>{{ plan.deal|length }}</b> lecturer(s), {{ plan.batch }}-{{ plan.batch }}</small></div>
+    </div>
+    {% for lab, lst in (('Left out — ABS in both semesters', plan.absent), ('Rerunners included', plan.rerun_in), ('Skipped — project already passed', plan.done), ('Skipped — already in a ' ~ plan.target ~ ' project', plan.already)) if lst %}
+      <details style="margin-top:.6rem"><summary><b>{{ lab }} ({{ lst|length }})</b></summary><p class="muted" style="margin:.3rem 0">{% for x in lst %}{{ x.m }} {{ x.name }}{{ '; ' if not loop.last }}{% endfor %}</p></details>{% endfor %}
+    <div class="grid g2" style="margin-top:1rem">
+    {% for d in plan.deal %}<div class="al-block deal-card"><div class="al-bar"><b>{{ loop.index }}. {{ d.staff }} <small>· {{ d.students|length }} student(s)</small></b><span>avg GPA {{ '%.2f'|format((d.students|map(attribute='gpa')|map('float')|sum) / (d.students|length or 1)) }}</span></div>
+      <div class="table-wrap"><table class="al-t"><tbody>{% for x in d.students %}<tr><td class="c" style="width:2.2rem">{{ loop.index }}</td><td style="width:7.5rem"><b>{{ x.m }}</b></td><td>{{ x.name }}{% if x.rerun %}<span class="rr">rerunner</span>{% endif %}</td><td class="gpa">{{ '%.2f'|format(x.gpa) if x.gpa else ('no result' if x.nores else '0.00') }}</td></tr>{% endfor %}</tbody></table></div></div>{% endfor %}
+    </div>
+    <form method="post" class="row" style="gap:.5rem;margin-top:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ session }}">
+      <button class="btn green" name="action" value="start" {{ 'disabled' if not plan.keep or not plan.deal }} onclick="return confirm('Start the allocation? {{ plan.keep }} student(s) go to {{ plan.deal|length }} lecturer(s), each to accept or reject.')">🚀 Start allocation</button>
+      <button class="btn ghost" name="action" value="cancel">Cancel</button>
+      <span class="muted">Every student starts as an individual project. The lecturer accepts, decides any groups, or rejects with a reason.</span></form>
+  </div>
+  {% endif %}
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>
+(function(){ var s=document.getElementById('src'); if(!s) return;
+  function f(){ document.querySelectorAll('.src-res').forEach(function(e){e.style.display=s.value==='results'?'':'none'});
+    document.querySelectorAll('.src-list').forEach(function(e){e.style.display=s.value==='list'?'':'none'}); }
+  s.addEventListener('change',f); f(); })();
+</script>{% endblock %}

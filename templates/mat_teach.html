@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+{% set hide_ad = true %}
+<div class="tc-bar">
+  <a class="btn ghost small" href="{{ url_for('mat_view', mid=mat.id) }}">✕ Close</a>
+  <b class="tc-title">📖 {{ mat.title }}</b>
+  <span class="spacer"></span>
+  <button class="btn small ghost" id="tc-prev">◀</button>
+  <select id="tc-sel">{% for lb in labels %}<option value="{{ loop.index0 }}">{{ lb }}</option>{% endfor %}</select>
+  <button class="btn small ghost" id="tc-next">▶</button>
+  <button class="btn small ghost" id="tc-full" title="Full screen">⛶</button>
+  {% if ai_allowed() %}<button class="btn small ghost" type="button" title="Ask the AI / draw (opens beside)" onclick="window.open('{{ url_for('draw_home', mid=mat.id) }}&page=' + document.getElementById('tc-sel').value, 'tops_ai')">🤖 AI</button>{% endif %}
+  <span class="tc-saved" id="tc-saved">{% if stop %}Last class: {{ stop.upto }}{% endif %}</span>
+</div>
+<div class="tc-stage" id="tc-stage">
+  {% if pdf %}<img id="tc-img" alt="">{% else %}<div id="tc-text" class="tc-text"></div>{% endif %}
+</div>
+<script>
+(function () {
+  var labels = {{ labels|tojson }}, texts = {{ texts|tojson }}, pdf = {{ 'true' if pdf else 'false' }};
+  var i = {{ start }}, sel = document.getElementById('tc-sel'), saved = document.getElementById('tc-saved');
+  var pageUrl = {{ url_for('mat_page', mid=mat.id, i=0)|tojson }}.replace(/0\.png$/, '');
+  var tok = {{ csrf|tojson }}, timer = null;
+  function esc(s) { return s.replace(/[&<>]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); }
+  function show() {
+    sel.value = i;
+    if (pdf) document.getElementById('tc-img').src = pageUrl + i + '.png';
+    else document.getElementById('tc-text').innerHTML = (texts[i] || '').split('\n').map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('');
+    clearTimeout(timer); timer = setTimeout(save, 1200);            // a page looked at for a moment = where we are
+  }
+  function save() {
+    var b = new FormData(); b.append('csrf', tok); b.append('upto', labels[i]);
+    fetch({{ url_for('mat_at', mid=mat.id)|tojson }}, { method: 'POST', body: b, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j.ok) saved.textContent = '📌 Saved: ' + j.upto; }).catch(function () {});
+  }
+  function go(d) { i = Math.max(0, Math.min(labels.length - 1, i + d)); show(); }
+  document.getElementById('tc-prev').onclick = function () { go(-1); };
+  document.getElementById('tc-next').onclick = function () { go(1); };
+  sel.onchange = function () { i = +sel.value; show(); };
+  document.getElementById('tc-full').onclick = function () { var s = document.getElementById('tc-stage'); (s.requestFullscreen || s.webkitRequestFullscreen).call(s); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(-1); }
+  });
+  var tx = 0; document.getElementById('tc-stage').addEventListener('touchstart', function (e) { tx = e.touches[0].clientX; });
+  document.getElementById('tc-stage').addEventListener('touchend', function (e) { var d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 60) go(d < 0 ? 1 : -1); });
+  show();
+})();
+</script>
+{% endblock %}

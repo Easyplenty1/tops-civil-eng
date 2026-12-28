@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic">📚</span><div><h1>Curriculum</h1>
+    <p>{{ sem }} Semester: {{ rows|length }} course(s) · used by the Course Allocation, the Time Table and the course-content downloads</p></div></div>
+  <div class="row" style="gap:.4rem"><a class="btn small" href="{{ url_for('curriculum_check') }}">🔍 Check allocation, time table &amp; results</a>
+  <a class="btn ghost small" href="{{ url_for('allocation') }}">← Course Allocation</a></div>
+</div>
+<div class="al-tools cur-exp">
+  {% for pg, full in (('ND', 'National Diploma'), ('HND', 'Higher National Diploma')) %}{% set od = docs|selectattr('programme','equalto',pg)|first %}
+  <span class="al-exp" title="{{ full }} curriculum, re-exported from what is on this page"><b class="cx-lab">{{ pg }} curriculum</b>
+    <a class="fbtn pdf" href="{{ url_for('curriculum_export', fmt='pdf', prog=pg) }}">PDF</a>
+    <a class="fbtn word" href="{{ url_for('curriculum_export', fmt='docx', prog=pg) }}">Word</a>
+    <a class="fbtn xls" href="{{ url_for('curriculum_export', fmt='xlsx', prog=pg) }}">Excel</a>
+    {% if od %}<a class="al-link" href="{{ url_for('curriculum_doc', did=od.id) }}" title="the NBTE file you uploaded, {{ od.pages }} pages">📄 Original</a>{% endif %}</span>
+  {% if loop.first %}<span class="cx-sep"></span>{% endif %}{% endfor %}
+</div>
+<div class="grid g2">
+  <form class="cmd cmd-export" method="post" enctype="multipart/form-data" action="{{ url_for('cur_import') }}" onsubmit="this.querySelector('button').disabled=true"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <header><span class="cmd-ic">📤</span><div><h3>Upload the curriculum (PDF, Word or Excel)</h3><p>the NBTE curriculum PDF (ND <b>and</b> HND together), or the department's course structure in Word or Excel</p></div></header>
+    <input type="file" name="file" accept=".pdf,.docx,.xlsx,.xlsm" multiple required>
+    <p class="cmd-note">Nothing is saved straight away: you first see every course found, class by class, compared with the curriculum in the app (➕ new · ✏ changed · = same · ➖ not in the file), correct anything, and tick what to add, replace or remove. One curriculum per class: a course is replaced, never doubled. Your own codes, titles and practical ticks are kept.</p>
+    <div class="pick-row"><button class="pbtn" style="--c:#1B6B3A">📤 Upload and check</button></div>
+  </form>
+  <div class="cmd cmd-tools"><header><span class="cmd-ic">💡</span><div><h3>Department codes</h3><p>change any code or title to the department's own</p></div></header>
+    <ul class="muted" style="margin:0;padding-left:1.1rem;font-size:.9rem">
+      <li>E.g. NBTE <b>CEC 202</b> Water Supply… is taught as <b>CEC 221</b>: type CEC 221 in its Code box and Save — its course content stays with it.</li>
+      <li><b>Content</b> links a course to its NBTE specification (e.g. CAD's specification is printed as CEC 317).</li>
+      <li>Lecturers download the content of their own allocated courses from <b>⭐ My courses</b>; “Practical only” lecturers get the Practical Content only.</li></ul></div>
+</div>
+<div class="card svc-card" id="service">
+  <header class="svc-h"><span class="cmd-ic">🤝</span><div><h3>Service courses — {{ sem }} Semester
+      <span class="svc-sems">{% for sm in ('First','Second') %}<a class="{{ 'on' if sm == sem }}" href="{{ url_for('curriculum', sem=sm) }}#service">{{ sm }}</a>{% endfor %}</span></h3>
+    <p class="muted">Courses our lecturers teach to OTHER departments, class by class. They are not part of the Civil Engineering curriculum: each one stays for every {{ sem }} Semester until you delete it, is allocated under “🤝 Service courses” in Course Allocation, gets its own Time Table grid, and never appears on the Civil broadsheet.</p></div></header>
+  {% for prog in ('ND', 'HND') %}
+  <div class="svc-prog"><span class="svc-plab">{{ prog }}</span>
+  <div class="svc-levels">
+  {% for L in svc_levels if L.lv.split(' ')[0] == prog %}
+    <div class="svc-lv">
+      <div class="svc-lvh"><b>{{ L.label }}</b> <span class="muted">{{ L.rows|length }} course(s){% if L.rows %} · {{ L.rows|tot('cu') }} CU{% endif %}</span></div>
+      <table class="svc-t">{% for r in L.rows %}<tr><td><b>{{ r.code }}</b>{% if r.practical %} <span class="p-badge">P</span>{% endif %}<br><small>{{ r.title }}</small>{% set cps = cur_plan_status(r.code) %}<br><a class="small" href="{{ url_for('cur_plan', code=r.code) }}">{{ '✔ week-by-week plan' if cps in ('ok','pdf') else ('⚠ plan to check' if cps == 'draft' else '📋 add its curriculum') }}</a></td>
+        <td><small class="svc-for">{{ r.dept or r.cls }}</small></td><td class="c nowrap"><small>{{ r.cu if r.cu is not none else '—' }} CU · {{ r.ch if r.ch is not none else '—' }} CH</small></td>
+        <td class="c"><form method="post" style="margin:0" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="del_service"><input type="hidden" name="sid" value="{{ r.id }}"><input type="hidden" name="back" value="{{ url_for('curriculum', sem=sem) }}#service"><button class="del-btn" onclick="return confirm('Remove {{ r.code }} for {{ r.dept or r.cls }} from the {{ sem }} Semester?')">🗑</button></form></td></tr>
+      {% else %}<tr><td class="muted" style="padding:.4rem 0">None yet.</td></tr>{% endfor %}</table>
+      <form method="post" class="svc-add"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add_service">
+        <input type="hidden" name="s_level" value="{{ L.lv }}"><input type="hidden" name="s_sem" value="{{ sem }}"><input type="hidden" name="back" value="{{ url_for('curriculum', sem=sem) }}#service">
+        <input type="text" name="s_code" placeholder="Code" required class="sa-code">
+        <input type="text" name="s_title" placeholder="Course title" class="sa-title">
+        <input type="text" name="s_dept" list="deptl" placeholder="Department served" required class="sa-dept">
+        <input type="number" name="s_cu" placeholder="CU" min="0" max="9" class="sa-n"><input type="number" name="s_ch" placeholder="CH" min="0" max="20" class="sa-n">
+        <label class="sa-p" title="has a practical"><input type="checkbox" name="s_prac"> P</label>
+        <button class="btn small green">＋ Add to {{ L.label }}</button></form>
+    </div>
+  {% endfor %}
+  </div></div>
+  {% endfor %}
+  {% if svc_other %}<p class="muted" style="font-size:.85rem">Other service classes: {% for r in svc_other %}<b>{{ r.code }}</b> ({{ r.cls }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <datalist id="deptl">{% for d in depts %}<option value="{{ d }}">{% endfor %}</datalist>
+</div>
+<form method="post" class="card lc-card" style="margin-top:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add_local">
+  <h3 style="margin:0 0 .3rem">➕ Add a local content course <small class="muted">(a course the department teaches that is not in the NBTE curriculum)</small></h3>
+  <div class="row lc-row">
+    <input name="lc_code" placeholder="Code e.g. CEC 199" required style="width:8rem"><input name="lc_title" placeholder="Course title" required style="flex:1;min-width:12rem">
+    <input name="lc_cls" list="clsl" placeholder="Class" required style="width:8rem" value="{{ request.args.get('cls') or '' }}">
+    <select name="lc_sem" style="width:auto">{% for x in ('First','Second') %}<option {{ 'selected' if x == sem }}>{{ x }}</option>{% endfor %}</select>
+    <select name="lc_st" style="width:auto" title="Status"><option>C</option><option>E</option><option>G</option></select>
+    <input name="lc_cu" placeholder="CU" class="num-in" style="width:3.4rem"><input name="lc_ch" placeholder="CH" class="num-in" style="width:3.4rem">
+    <label class="chk"><input type="checkbox" name="lc_prac"> Practical</label>
+    <button class="btn green small">➕ Add</button></div>
+  <p class="small muted" style="margin:.3rem 0 0">Marked “Local content”. It is allocated, timetabled and given results like any other course, and a curriculum upload never removes it unless you tick it.</p>
+</form>
+{% if request.args.get('back') %}<p style="margin:.6rem 0"><a class="btn small" href="{{ request.args.get('back') if request.args.get('back', '').startswith('/') else url_for('allocation') }}">← Back to Course Allocation</a> <small class="muted">after amending {{ request.args.get('cls') or 'the class' }}</small></p>
+<script>try { localStorage.setItem('curCls', {{ (request.args.get('cls') or '')|tojson }}); } catch (e) {}</script>{% endif %}
+<form method="post" class="card" style="margin-top:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+  {% if n_sugg %}<div class="flash sugg-note">✨ <b>{{ n_sugg }} course(s)</b> had no course content, and the app found their specification in the NBTE book under another code by matching the course title:
+    {% for r in rows if r.suggest %}<b>{{ r.code }}</b> → {{ r.suggest }}{{ ', ' if not loop.last }}{% endfor %}.
+    Check them (marked ✨ in the Content column) and press <b>💾 Save curriculum</b> to keep the links — change any to “—” if it is wrong.</div>{% endif %}
+  <input type="hidden" name="sem_view" value="{{ sem }}">
+  <div class="cur-semsw">
+    {% for sm in ('First','Second') %}<a class="csw {{ 'on' if sem == sm }}" href="{{ url_for('curriculum', sem=sm) }}"><span>{{ sm }} Semester</span><b>{{ counts.get(sm, 0) }}</b></a>{% endfor %}
+    <span class="muted csw-note">ND I · ND II · HND I · HND II — {{ n_all }} course(s) in all</span>
+  </div>
+  {% set main = classes|select('search', 'Civil$')|list %}{% set other = classes|reject('search', 'Civil$')|list %}
+  <div class="cur-tabs">
+    <button type="button" class="ct on" data-k="">All {{ sem }} Semester <b>{{ rows|length }}</b></button>
+    {% for c in main %}{% set lv = c.replace(' Civil','').replace(' 1',' I').replace(' 2',' II') %}<button type="button" class="ct" data-k="{{ c }}">{{ lv }} <b>{{ rows|selectattr('cls','equalto',c)|list|length }}</b></button>{% endfor %}
+    {% if other %}<button type="button" class="ct ct-o" data-k="__other">🤝 Service courses <b>{{ rows|selectattr('cls','in',other)|list|length }}</b></button>{% endif %}
+  </div>
+  <div class="row" style="margin-bottom:.6rem"><input type="text" id="cf" placeholder="Find a course code or title…" style="max-width:280px">
+    <span id="ctsum" class="muted"></span>
+    <span class="spacer"></span><button class="btn green">💾 Save curriculum</button></div>
+  <div class="table-wrap"><table class="entry cur-t" id="ct">
+    <thead><tr><th>Code</th><th>Course Title</th><th>Class</th><th>Semester</th><th class="c" title="C = Core, E = Elective, G = General Studies (GNS)">Status</th><th class="c">L</th><th class="c">T</th><th class="c">P</th><th class="c">CU</th><th class="c">CH</th><th class="c" title="tick = the course has a practical">Practical</th><th>Pre-requisite</th><th>Content (NBTE)</th><th class="c">Delete</th></tr></thead><tbody>
+    <tr class="newrow"><td><input name="new_code" placeholder="+ new" style="width:6.5rem"></td><td><input name="new_title" placeholder="Course title"></td>
+      <td><input name="new_cls" list="clsl" style="width:8rem"></td><td><select name="new_sem" style="width:auto">{% for x in ('First','Second') %}<option {{ 'selected' if x == sem }}>{{ x }}</option>{% endfor %}</select></td>
+      <td></td><td colspan="3"></td><td><input name="new_cu" class="num-in"></td><td><input name="new_ch" class="num-in"></td><td colspan="4"></td></tr>
+    {% for r in rows %}{% if loop.first or r.cls != loop.previtem.cls %}{% set grp = rows|selectattr('cls','equalto',r.cls)|list %}
+    <tr class="cls-head" data-k="{{ r.cls if r.cls in main else '__other' }}"><td colspan="14"><b>{{ r.cls.replace(' 1',' I').replace(' 2',' II') }}</b> — {{ sem }} Semester <span class="muted">· {{ grp|length }} course(s) · {{ grp|tot('cu') }} credit units · {{ grp|tot('ch') }} contact hours</span></td></tr>{% endif %}
+    <tr data-c="{{ r.cls }}" data-k="{{ r.cls if r.cls in main else '__other' }}" data-cu="{{ r.cu or 0 }}" data-q="{{ (r.code ~ ' ' ~ r.title ~ ' ' ~ r.orig_code)|lower }}" class="{{ 'prac-row' if r.practical }}">
+      <td><input name="code_{{ r.id }}" value="{{ r.code }}" style="width:6.5rem">{% if r.source == 'local content' %}<small class="lc-tag">Local content</small>{% elif r.orig_code and r.orig_code != r.code %}<small class="muted">NBTE {{ r.orig_code }}</small>{% endif %}</td>
+      <td><input name="title_{{ r.id }}" value="{{ r.title }}" style="min-width:14rem"></td>
+      <td><input name="cls_{{ r.id }}" value="{{ r.cls }}" list="clsl" style="width:8rem"></td>
+      <td><select name="sem_{{ r.id }}" style="width:auto" class="{{ 'warnsel' if not r.semester }}">{% for s in ['First','Second',''] %}<option value="{{ s }}" {{ 'selected' if r.semester==s }}>{{ s or '—' }}</option>{% endfor %}</select></td>
+      {% set st = r.status or ('G' if r.code.startswith('GNS') else 'C') %}<td class="c"><select name="st_{{ r.id }}" class="st-sel st-{{ st }}" onchange="this.className='st-sel st-'+this.value">{% for x in ('C','E','G') %}<option {{ 'selected' if st==x }}>{{ x }}</option>{% endfor %}</select></td>
+      {% for k in ('l','t','p','cu','ch') %}<td><input name="{{ k }}_{{ r.id }}" value="{{ r[k] if r[k] is not none }}" class="num-in" style="width:2.8rem"></td>{% endfor %}
+      <td class="c"><input type="hidden" name="pk_{{ r.id }}" value="1"><label class="ptick" title="{{ 'set by hand' if r.prac_manual is not none else 'found automatically (P > 0 or Practical Content)' }}"><input type="checkbox" name="prac_{{ r.id }}" {{ 'checked' if r.practical }} onchange="this.closest('tr').classList.toggle('prac-row',this.checked)"><span>P</span></label>{% if r.prac_manual is not none %}<small class="muted" title="set by hand">✎</small>{% endif %}</td>
+      <td><input name="pre_{{ r.id }}" value="{{ r.prereq }}" style="width:8rem"></td>
+      <td class="nowrap">{% if r.code.startswith('GNS') %}<small class="muted">General Studies Dept.</small>
+        {% else %}<input name="spec_{{ r.id }}" list="specl" value="{{ r.suggest or r.spec_code or r.orig_code }}" class="spec-in {{ 'sugg' if r.suggest }}" placeholder="—" title="NBTE specification code (pick from the list, or clear it)">
+        {% if r.n_th or r.n_pr %}<a href="{{ url_for('course_content', cid=r.id) }}" title="download">⬇</a> <small class="muted">{{ r.n_th }}T{% if r.n_pr %} · <a href="{{ url_for('course_content', cid=r.id, part='practical') }}">{{ r.n_pr }}P</a>{% endif %}</small>{% elif r.suggest %}<span class="sugg-tag" title="Printed in the NBTE book as {{ r.suggest }}: “{{ r.sugg_title }}” — press Save to keep it">✨ suggested</span>{% else %}<small class="nmiss" title="no course specification for this course in the uploaded curriculum">none</small>{% endif %}{% endif %}</td>
+      <td class="c"><input type="checkbox" name="del_{{ r.id }}"></td></tr>{% endfor %}
+  </tbody></table></div>
+  <datalist id="specl">{% for code, n in specs.items() %}<option value="{{ code }}">{% endfor %}</datalist>
+  <datalist id="clsl">{% for c in all_classes %}<option value="{{ c }}">{% endfor %}<option value="ND 1 Civil"><option value="ND 2 Civil"><option value="HND 1 Civil"><option value="HND 2 Civil"></datalist>
+  <div class="al-save"><button class="btn green">💾 Save curriculum</button><span class="muted">Practical: ticked automatically when P &gt; 0 or Practical Content is found — tick or untick to change it (✎ = set by hand, kept on re-upload). T / P = pages of Theoretical / Practical Content.</span></div>
+</form>
+{% set cx = cur_extras() %}{% set sem_notes = [] %}{% for k, v in (cx.notes or {}).items() if k.endswith('|' ~ sem) %}{% set _ = sem_notes.append((k, v)) %}{% endfor %}
+{% if cx.extras or sem_notes %}<div class="card" style="margin-top:1rem"><h3 style="margin-top:0">📑 Course structure notes <small class="muted">from {{ cx['from'] }}</small></h3>
+  {% for k, v in sem_notes %}<p><b>{{ k.split('|')[0].replace(' 1',' I').replace(' 2',' II') }} {{ sem }} Semester:</b> {{ v }}</p>{% endfor %}
+  <div class="grid g2">{% for e in cx.extras or [] %}<div><b>{{ e.title }}</b><pre class="cx-pre">{{ e.text }}</pre></div>{% endfor %}</div></div>
+<style>.cx-pre{white-space:pre-wrap;font-family:inherit;font-size:.88rem;background:#f6f8f7;border-radius:8px;padding:.5rem .7rem;margin:.3rem 0 0}</style>{% endif %}
+<style>.lc-row{gap:.4rem;flex-wrap:wrap;align-items:center}.lc-tag{display:block;color:#7c3aed;font-weight:800;font-size:.72rem}</style>
+{% endblock %}
+{% block scripts %}<script>
+(function(){ var f=document.getElementById('cf'), k='', sum=document.getElementById('ctsum');
+  try{ k=localStorage.getItem('curCls')||''; }catch(e){}
+  function go(){ var q=f.value.trim().toLowerCase(), n=0, cu=0;
+    document.querySelectorAll('#ct tbody tr[data-q]').forEach(function(tr){ var on=(!q||tr.dataset.q.indexOf(q)>-1)&&(!k||tr.dataset.k===k); tr.style.display=on?'':'none'; if(on){n++; cu+=parseFloat(tr.dataset.cu)||0;} });
+    document.querySelectorAll('#ct tbody tr.cls-head').forEach(function(tr){ tr.style.display=(!k||tr.dataset.k===k)?'':'none'; });
+    document.querySelectorAll('.cur-tabs .ct').forEach(function(b){ b.classList.toggle('on', b.dataset.k===k); });
+    sum.textContent = n+' course(s) · '+cu+' credit units'; }
+  document.querySelectorAll('.cur-tabs .ct').forEach(function(b){ b.addEventListener('click',function(){ k=b.dataset.k; try{localStorage.setItem('curCls',k);}catch(e){} go(); }); });
+  if(k && !document.querySelector('.cur-tabs .ct[data-k="'+k+'"]')) k='';
+  f.addEventListener('input',go); go(); })();
+</script>{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">📑</span><div><h1>Check the curriculum before it is saved</h1>
+    <p>{{ job.files|join(', ') }} · nothing is saved until you press ✔ Apply</p></div></div>
+  <a class="al-link" href="{{ url_for('curriculum') }}">← Curriculum</a>
+</div>
+<div class="grid g4" style="margin-bottom:.6rem">
+  <div class="stat"><b>{{ n.new }}</b><span>➕ New courses</span></div>
+  <div class="stat gold"><b>{{ n.changed }}</b><span>✏ Changed</span></div>
+  <div class="stat blue"><b>{{ n.same }}</b><span>= Same</span></div>
+  <div class="stat {{ 'red' if warn_n else '' }}"><b>{{ warn_n }}</b><span>⚠ Warnings to look at</span></div>
+</div>
+<p class="muted small">Correct anything in the boxes (code, title, status, units, prerequisite, class, semester, practical). The tick on the left decides: <b>✔ ticked</b> = add it (new) or replace the course in the app with this one (changed). Courses in the app that are not in the file stay unless you tick <b>Remove</b>. One curriculum per class: a course is never doubled.</p>
+
+<form method="post" id="ci-form" class="no-draft">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="ci-bar card"><b>Tick:</b>
+  <button type="button" class="lsw-link" data-tick="new">➕ all new</button>
+  <button type="button" class="lsw-link" data-tick="changed">✏ all changes</button>
+  <button type="button" class="lsw-link" data-tick="all">every course</button>
+  <button type="button" class="lsw-link" data-tick="none">untick all</button>
+  <span class="ci-gap"></span>
+  <button class="btn green" name="act" value="apply" onclick="return confirm('Save the ticked courses to the curriculum now?')">✔ Apply my choices</button>
+  <button class="btn ghost" name="act" value="cancel" formnovalidate onclick="return confirm('Cancel? Nothing will be changed.')">✕ Cancel</button>
+</div>
+
+{% set ns = namespace(k=0, nt=0) %}
+{% for t in job.tables %}{% set ti = loop.index0 %}
+<div class="card ci-t" data-t="{{ ti }}">
+  <div class="ci-th">
+    <h2>{{ t.cls or '?' }} · {{ t.semester or '?' }} Semester</h2>
+    <span class="small muted">{{ t.rows|length }} course(s) · from {{ t.file }}{% if t.heading %} · heading: “{{ t.heading[:80] }}”{% endif %}</span>
+    <span class="ci-gap"></span>
+    <label class="small">Class <select class="ci-allcls" data-t="{{ ti }}" style="width:auto">{% for c in classes %}<option {{ 'selected' if c == t.cls }}>{{ c }}</option>{% endfor %}{% if t.cls not in classes %}<option selected>{{ t.cls }}</option>{% endif %}</select></label>
+    <label class="small">Semester <select class="ci-allsem" data-t="{{ ti }}" style="width:auto"><option {{ 'selected' if t.semester == 'First' }}>First</option><option {{ 'selected' if t.semester == 'Second' }}>Second</option></select></label>
+    <button type="button" class="lsw-link" data-tt="{{ ti }}" data-tick="all">tick all</button><button type="button" class="lsw-link" data-tt="{{ ti }}" data-tick="none">untick</button>
+  </div>
+  {% if not t.semester or not t.cls %}<p class="flash warn small">The class or semester was not found in the file for this table: choose it above.</p>{% endif %}
+  {% for w in t.warn or [] %}<p class="flash warn small">⚠ {{ w }}</p>{% endfor %}
+  {% if t.counts %}<p class="small muted" style="margin:.2rem 0">File: {{ t.counts }}{% if t.total %} · TOTAL L {{ t.total.l }} T {{ t.total.t }} P {{ t.total.p }} CU {{ t.total.cu }} CH {{ t.total.ch }}{% endif %}</p>{% endif %}
+  <div class="table-wrap"><table class="al-t edit ci-tab"><thead><tr><th>✔</th><th></th><th>Code</th><th>Course title</th><th>S</th><th>L</th><th>T</th><th>P</th><th>CU</th><th>CH</th><th>Prerequisite</th><th title="has a practical">Prac.</th><th>Class · semester</th></tr></thead><tbody>
+  {% for r in t.rows %}{% set k = ns.k %}{% set ns.k = ns.k + 1 %}
+  <tr class="ci-{{ r.state }}" data-state="{{ r.state }}">
+    <td class="c"><input type="checkbox" name="do_{{ k }}" class="ci-do" {{ 'checked' if r.state in ('new', 'changed') }}>{% if r.old %}<input type="hidden" name="oid_{{ k }}" value="{{ r.old.id }}">{% endif %}</td>
+    <td class="ci-state">{% if r.state == 'new' %}<span class="pill APPROVED">➕ new</span>{% elif r.state == 'changed' %}<span class="pill INDRAFT">✏ changed</span>{% else %}<span class="pill DRAFT">= same</span>{% endif %}</td>
+    <td><input name="code_{{ k }}" value="{{ r.code }}" style="width:6.4rem" required></td>
+    <td><input name="title_{{ k }}" value="{{ r.title }}" style="min-width:15rem" required></td>
+    <td><select name="st_{{ k }}" style="width:3.6rem"><option value=""></option>{% for s in ('C', 'E', 'G') %}<option {{ 'selected' if r.status == s }}>{{ s }}</option>{% endfor %}</select></td>
+    {% for f in ('l', 't', 'p', 'cu', 'ch') %}<td><input name="{{ f }}_{{ k }}" value="{{ r[f] if r[f] is not none }}" class="num-in" style="width:2.8rem"></td>{% endfor %}
+    <td><input name="pre_{{ k }}" value="{{ r.prereq }}" style="width:8rem"></td>
+    <td class="c"><input type="checkbox" name="prac_{{ k }}" {{ 'checked' if r.prac }}></td>
+    <td><select name="cls_{{ k }}" class="ci-cls" style="width:auto">{% for c in classes %}<option {{ 'selected' if c == t.cls }}>{{ c }}</option>{% endfor %}{% if t.cls not in classes %}<option selected>{{ t.cls }}</option>{% endif %}</select>
+      <select name="sem_{{ k }}" class="ci-sem" style="width:auto"><option {{ 'selected' if t.semester == 'First' }}>First</option><option {{ 'selected' if t.semester == 'Second' }}>Second</option></select></td>
+  </tr>
+  {% if r.diff or r.warn %}<tr class="ci-sub"><td></td><td colspan="12">{% if r.diff %}<span class="ci-diff">In the app now → in the file: {{ r.diff|join(' · ') }}</span>{% endif %}{% for w in r.warn %} <span class="ci-w">⚠ {{ w }}</span>{% endfor %}</td></tr>{% endif %}
+  {% endfor %}
+  </tbody></table></div>
+  <button type="button" class="btn ghost small ci-add" data-t="{{ ti }}">＋ Add a course here</button>
+  {% set miss = missing|selectattr('cls', 'equalto', t.cls)|selectattr('semester', 'equalto', t.semester)|list %}
+  {% if miss %}<div class="ci-miss"><b>➖ In the app but not in the file</b> <small class="muted">(they stay unless you tick Remove)</small>
+    {% for m in miss %}<label class="chk"><input type="checkbox" name="rm" value="{{ m.id }}"> Remove <b>{{ m.code }}</b> {{ m.title }} <small class="muted">({{ m.cu if m.cu is not none else '·' }} CU{% if m.source == 'local content' %} · local content{% endif %}{% if m.used %} · used {{ m.used }} time(s) in allocations / results: those keep their own copy{% endif %})</small></label>{% endfor %}</div>{% endif %}
+  {% set nk = t.cls ~ '|' ~ t.semester %}
+  <div class="field" style="margin-top:.5rem"><label class="small">Note for this class and semester (kept with the curriculum)</label>
+    <input type="hidden" name="nk_{{ ns.nt }}" value="{{ nk }}"><textarea name="nn_{{ ns.nt }}" rows="1">{{ t.note }}</textarea></div>{% set ns.nt = ns.nt + 1 %}
+</div>
+{% endfor %}
+<input type="hidden" name="n" id="ci-n" value="{{ ns.k }}"><input type="hidden" name="nt" value="{{ ns.nt }}">
+
+{% if job.extras %}<div class="card"><h2 style="margin-top:0">📑 Summaries and graduation requirements in the file</h2>
+  <p class="small muted">Kept with the curriculum (shown on the Curriculum page). Correct them if needed, or untick to leave one out.</p>
+  {% for e in job.extras %}<div class="field"><label class="chk"><input type="checkbox" name="xk_{{ loop.index0 }}" checked> <input name="xt_{{ loop.index0 }}" value="{{ e.title }}" style="width:min(36rem,90%)"></label>
+    <textarea name="xx_{{ loop.index0 }}" rows="{{ [e.text.count('\n') + 1, 8]|min }}">{{ e.text }}</textarea></div>{% endfor %}
+  <input type="hidden" name="nx" value="{{ job.extras|length }}"></div>{% endif %}
+
+<div class="ci-bar card" style="position:sticky;bottom:.5rem;z-index:5"><span class="ci-gap"></span>
+  <button class="btn green" name="act" value="apply" onclick="return confirm('Save the ticked courses to the curriculum now?')">✔ Apply my choices</button>
+  <button class="btn ghost" name="act" value="cancel" formnovalidate onclick="return confirm('Cancel? Nothing will be changed.')">✕ Cancel</button></div>
+</form>
+<style>
+.ci-bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;padding:.6rem .8rem}.ci-gap{flex:1}
+.ci-th{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.ci-th h2{margin:0;font-size:1.1rem}
+.ci-tab td{vertical-align:middle;padding:.25rem .3rem}.ci-tab input,.ci-tab select{padding:.25rem .35rem;font-size:.86rem}
+.ci-same td{opacity:.75}.ci-sub td{border-top:0;padding-top:0;font-size:.8rem}.ci-diff{color:#92400e}.ci-w{color:#b42318;font-weight:700}
+.ci-miss{margin-top:.5rem;padding:.5rem .7rem;background:#fff7f5;border-radius:10px}.ci-miss .chk{display:block}
+</style>
+<script>
+(function () {
+  var form = document.getElementById('ci-form');
+  function rows(t) { return Array.prototype.slice.call(form.querySelectorAll((t != null ? '.ci-t[data-t="' + t + '"] ' : '') + 'tr[data-state]')); }
+  form.querySelectorAll('[data-tick]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var w = b.getAttribute('data-tick'), t = b.getAttribute('data-tt');
+      rows(t).forEach(function (r) {
+        var c = r.querySelector('.ci-do'), st = r.getAttribute('data-state');
+        if (w === 'all') c.checked = true; else if (w === 'none') c.checked = false; else if (st === w) c.checked = true;
+      });
+    });
+  });
+  form.querySelectorAll('.ci-allcls, .ci-allsem').forEach(function (s) {
+    s.addEventListener('change', function () {
+      var t = s.getAttribute('data-t'), cls = s.classList.contains('ci-allcls') ? '.ci-cls' : '.ci-sem';
+      form.querySelectorAll('.ci-t[data-t="' + t + '"] ' + cls).forEach(function (x) { x.value = s.value; });
+    });
+  });
+  form.querySelectorAll('.ci-add').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-t'), card = form.querySelector('.ci-t[data-t="' + t + '"]');
+      var nIn = document.getElementById('ci-n'), k = parseInt(nIn.value, 10); nIn.value = k + 1;
+      var src = card.querySelector('tr[data-state]'), tr = src.cloneNode(true);
+      tr.setAttribute('data-state', 'new'); tr.className = 'ci-new';
+      tr.querySelectorAll('[name]').forEach(function (el) {
+        var nm = el.getAttribute('name').replace(/_\d+$/, '_' + k); el.setAttribute('name', nm);
+        if (/^oid_/.test(nm)) { el.remove(); return; }
+        if (el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'hidden') el.value = '';
+        if (el.type === 'checkbox') el.checked = /^do_/.test(nm);
+        if (/^st_/.test(nm)) el.value = '';
+      });
+      tr.querySelector('.ci-state').innerHTML = '<span class="pill APPROVED">➕ added by you</span>';
+      card.querySelector('tbody').appendChild(tr); tr.querySelector('input[name^=code_]').focus();
+    });
+  });
+})();
+</script>
+{% endblock %}

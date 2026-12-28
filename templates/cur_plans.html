@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">📋</span><div><h1>Course curriculum (week by week)</h1>
+    <p>For courses that are not in our uploaded NBTE curriculum, mostly the 🤝 service courses we teach to other departments</p></div></div>
+</div>
+<p class="muted">Once a course has its week-by-week plan, ✨ Questions with AI, 📘 Lecture notes (AI) and the lecture plan use it. Open a course to: 🔗 link it to the same course in the NBTE curriculum, 📎 upload its curriculum (PDF, Word, Excel or photos), 🔎 let the AI find it online, or ✍ let the AI write a draft as a last resort.</p>
+<details class="card cp-legend" open><summary><b>What the status means, and what to do</b></summary>
+<table class="al-t" style="margin-top:.5rem"><tbody>
+<tr><td>✔ In the uploaded NBTE curriculum</td><td>The weekly plan comes from the NBTE curriculum uploaded in Curriculum (sometimes under its NBTE code, shown "as CEC ..."). <b>Nothing to do.</b></td></tr>
+<tr><td>✔ Saved</td><td>A plan was uploaded, found or drafted for this course, checked and saved. <b>Nothing to do.</b></td></tr>
+<tr><td>⚠ Waiting to be checked</td><td>A plan was read or drafted but nobody has confirmed it. <b>Open it, correct anything wrong, press ✔ Save and use it.</b></td></tr>
+<tr><td><b style="color:#b42318">✗ Missing</b></td><td>No weekly plan yet. <b>Open it:</b> if it is the same as a course in the NBTE curriculum under another code or title, link it (the app suggests one); otherwise upload its curriculum, or let the AI find it or write a draft.</td></tr>
+</tbody></table>
+<p class="small muted" style="margin:.4rem 0 0">Why it matters: a course with no weekly plan gives weaker ✨ AI questions and 📘 lecture notes, because the AI does not know what is taught week by week.</p></details>
+{% if not rows %}<div class="al-empty">No course yet: add service courses in Curriculum (🤝 Service courses), or wait for your courses in Course Allocation.</div>{% endif %}
+{% if rows %}<div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th>For</th><th>Curriculum</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><b>{{ r.code }}</b> {{ r.title }}{% if r.service %} <span class="orig-tag">🤝 service</span>{% endif %}</td>
+  <td class="small">{{ r['for'] }}</td>
+  <td class="small">{% if r.status == 'ok' %}✔ Saved <span class="muted">({{ r.source }})</span>{% elif r.status == 'draft' %}⚠ Waiting to be checked <span class="muted">({{ r.source }})</span>{% elif r.status == 'pdf' %}✔ In the uploaded NBTE curriculum{% if r['as'] %} <span class="muted">(as {{ r['as'] }})</span>{% endif %}{% else %}<b style="color:#b42318">✗ Missing</b>
+    {% for sgt in r.sugg %}<form method="post" action="{{ url_for('cur_plan', code=r.code) }}" class="no-draft cp-sug"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="link"><input type="hidden" name="spec" value="{{ sgt.code }}">
+      Same as <b>{{ sgt.code }}</b> {{ sgt.title }} in the NBTE curriculum? <button class="btn green small">✔ Yes, link it</button></form>{% endfor %}{% endif %}</td>
+  <td><a class="btn small" href="{{ url_for('cur_plan', code=r.code) }}">{{ 'Open' if r.status else 'Get it' }}</a></td>
+</tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<style>.cp-legend td:first-child{white-space:nowrap;font-weight:600}.cp-sug{margin:.3rem 0 0;font-size:.85rem}.cp-sug .btn{padding:.15rem .5rem}</style>
+{% endblock %}

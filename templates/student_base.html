@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block page %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('student_home') }}">{{ m.crest() }}<div><b>Student Portal</b><span>{{ inst }}</span></div></a>
+  <div class="spacer"></div>
+  {% if s %}<div class="who"><b>{{ s.name }}</b>{{ s.matric }}</div>
+  {% if feat('notes') %}{% set b = bell() %}<a class="chat-ind bell {{ 'has' if b.n }}" href="{{ url_for('stu_notes') }}" title="Notifications">🔔{% if b.n %}<span>{{ b.n }}</span>{% endif %}</a>{% endif %}
+  <a class="logout-btn" href="{{ url_for('student_logout') }}" title="Log out"><img src="{{ url_for('static', filename='logout.svg') }}" alt="Logout"></a>{% endif %}
+</header>
+<main class="main stu-main">
+  {{ m.flashes() }}
+  {% include '_pk_prompt.html' %}
+  {% set ad = None if hide_ad else ad_one('student') %}{% if ad %}
+  <div class="ad-card"><div class="ad-pic">📢</div>
+    <div class="ad-body"><h3>{{ ad.text }}</h3>
+      <a class="ad-b wa" href="https://wa.me/{{ ad_wa() }}" target="_blank" rel="noopener">WhatsApp {{ ad_phone() }}</a><a class="ad-b call" href="tel:{{ ad_phone() }}">📞 Call</a></div>
+    <span class="ad-tag">ADVERT</span></div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}

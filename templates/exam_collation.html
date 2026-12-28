@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% macro st(p, late) %}{% if not p %}<span class="pill DRAFT">⏳ Not started</span>{% else %}
+  <span class="pill {{ 'APPROVED' if p.status == 'APPROVED' else ('INDRAFT' if p.status == 'SUBMITTED' else ('LATE' if p.status == 'RETURNED' else 'DRAFT')) }}">{{ {'APPROVED': '✅ Approved', 'SUBMITTED': '📨 Sent', 'RETURNED': '↩ Returned', 'DRAFT': '✏ Draft'}.get(p.status, p.status) }}</span>{% if late %} <span class="pill LATE">Late</span>{% endif %}
+  {% if p.submitted_at and p.status in ('SUBMITTED', 'APPROVED') %}<br><small class="muted">sent {{ p.submitted_at[:16] }}</small>{% endif %}{% endif %}{% endmacro %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1e3a8a,#3b82f6)">📝</span><div><h1>Exam collation</h1>
+    <p>Theory questions, marking guides and CBT questions: session by session, semester, level · also the question bank</p></div></div>
+  {% if c %}<a class="al-link" href="{{ url_for('wa_send', k='exam_due', session=ses, semester=sem) }}">📲 WhatsApp: who still owes</a>{% endif %}
+  <a class="al-link" href="{{ url_for('saved_work') }}">← Load Saved Work</a>
+</div>
+<div class="co-switch"><a href="{{ url_for('collation') }}">📥 Results collation</a><a class="on" href="{{ url_for('exam_collation') }}">📝 Exam collation</a></div>
+
+<form class="ec-search" method="get" action="{{ url_for('exam_collation') }}"><input type="search" name="q" value="{{ q }}" placeholder="🔎 Search any course (code, title or lecturer) in every session: the question bank" autofocus>
+  <button class="btn green small">Search</button>{% if q %} <a class="btn ghost small" href="{{ url_for('exam_collation', session=ses, semester=sem) }}">✕ Clear</a>{% endif %}</form>
+
+{% if search is not none %}
+  <h2 style="margin:.6rem 0">🔎 “{{ q }}” <small class="muted">· {{ search|length }} course(s), every session</small></h2>
+  {% if not search %}<div class="al-empty">No paper found for “{{ q }}”.</div>{% endif %}
+  {% for g in search %}<div class="card co-lv"><h2>{{ g.code }} <small class="muted">{{ g.title }}</small></h2>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Session</th><th>Class</th><th>What</th><th>Lecturer</th><th>Status</th><th>Open · export</th></tr></thead><tbody>
+    {% for p in g.papers %}<tr><td>{{ p.session }} · {{ p.semester }}</td><td>{{ lt(p.cls) }}</td>
+      <td>{% if p.kind == 'theory' %}📝 Theory + marking guide{% elif p.kind == 'cbt' %}🖥 CBT · {{ p.n }} questions{% else %}✨ AI set {{ p.letter }} kept{% endif %}</td>
+      <td>{{ p.owner_name }}</td>
+      <td>{% if p.kind == 'aiset' %}<span class="pill DRAFT">📚 Question bank</span>{% elif p.status == 'PAST' %}<span class="pill DRAFT">📚 Question bank (old paper)</span>{% else %}{{ st(p, False) }}{% endif %}</td>
+      <td class="ec-act">{% if p.kind == 'theory' %}<a class="btn small green" href="{{ url_for('exam_edit', pid=p.id) }}">Open</a>
+          Questions <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='xlsx') }}">Excel</a>
+          Guide <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='xlsx') }}">Excel</a>
+        {% elif p.kind == 'cbt' %}<a class="btn small green" href="{{ url_for('cbt_edit', pid=p.id) }}">Open</a>
+          CBT <a class="fbtn pdf" href="{{ url_for('exam_collation_cbt', pid=p.id, fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_collation_cbt', pid=p.id, fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_collation_cbt', pid=p.id, fmt='xlsx') }}">Excel</a>
+        {% else %}<a class="btn small green" href="{{ url_for('ai_qset', sid=p.id, set=p.letter) }}">Open</a>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div></div>{% endfor %}
+{% else %}
+<div class="co-tabs"><span class="co-lab">Session</span>{% for x in sessions %}<a class="{{ 'on' if x == ses }}" href="{{ url_for('exam_collation', session=x) }}">{{ x }}</a>{% endfor %}</div>
+<div class="co-tabs"><span class="co-lab">Semester</span>{% for x in ('First', 'Second') %}<a class="{{ 'on' if x == sem }}" href="{{ url_for('exam_collation', session=ses, semester=x) }}">{{ x }} Semester</a>{% endfor %}</div>
+
+<div class="grid g4" style="margin:.8rem 0">
+  <div class="stat"><b>{{ c.total }}</b><span>Allocated courses</span></div>
+  <div class="stat"><b>{{ c.th_sent }}</b><span>📝 Theory papers sent · {{ c.approved }} approved</span></div>
+  <div class="stat blue"><b>{{ c.cbt_sent }}</b><span>🖥 CBT sets sent</span></div>
+  <div class="stat {{ 'red' if c.missing else 'gold' }}"><b>{{ c.missing|length }}</b><span>⏳ Lecturers not done{% if c.late %} · {{ c.late }} late{% endif %}</span></div>
+</div>
+
+<div class="card co-box">
+  <div class="co-row"><b>📅 Exam questions due:</b> {% if c.due %}{{ c.due|nice_date }}{% else %}<span class="muted">none set</span>{% endif %}
+    {% if me.role in ('hod', 'admin') %}<form method="post" action="{{ url_for('exam_collation_due') }}" class="row" style="gap:.4rem;display:inline-flex"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+      <input type="date" name="due_on" value="{{ c.due }}" style="width:auto"><button class="btn small gold">{{ 'Change' if c.due else 'Set' }}</button></form>{% endif %}</div>
+  <form class="co-row" method="get" action="{{ url_for('exam_collation_export') }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">
+    <b>📦 Export at once:</b>
+    <select name="level" style="width:auto"><option value="">All levels</option>{% for l in levels %}<option {{ 'selected' if l == lv }}>{{ l }}</option>{% endfor %}</select>
+    <select name="what" style="width:auto"><option value="paper">Questions</option><option value="guide">Marking guides</option><option value="both">Questions + marking guides</option><option value="cbt">CBT questions</option><option value="all">Everything (questions, guides, CBT)</option></select>
+    <select name="fmt" style="width:auto"><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option><option value="all">All three (PDF + Word + Excel)</option></select>
+    <select name="mode" style="width:auto"><option value="zip">ZIP, one file per course</option><option value="one">One PDF, each paper on its own pages</option></select>
+    <select name="only" style="width:auto"><option value="sent">Sent and approved</option><option value="approved">Approved only</option></select>
+    <button class="btn small green">⬇ Export</button>
+  </form>
+  <div class="co-row"><b>📋 Exam collation report</b> <small class="muted">(who sent what and when; who has not, with names and courses):</small>
+    <a class="fbtn pdf" href="{{ url_for('exam_collation_report', fmt='pdf', session=ses, semester=sem) }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_collation_report', fmt='docx', session=ses, semester=sem) }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_collation_report', fmt='xlsx', session=ses, semester=sem) }}">Excel</a></div>
+</div>
+
+{% if not c.groups %}<div class="al-empty">No Course Allocation and no exam paper for {{ sem }} Semester {{ ses }} yet.</div>{% endif %}
+<div class="co-tabs" style="margin-top:.6rem"><span class="co-lab">Level</span><a class="{{ 'on' if not lv }}" href="{{ url_for('exam_collation', session=ses, semester=sem) }}">All</a>{% for g in c.groups %}<a class="{{ 'on' if lv == g.level }}" href="{{ url_for('exam_collation', session=ses, semester=sem, level=g.level) }}">{{ g.level }}</a>{% endfor %}</div>
+{% for g in c.groups if not lv or g.level == lv %}
+<div class="card co-lv">
+  <h2>{{ g.level }} <small class="muted">· {{ g.rows|length }} course(s)</small></h2>
+  <div class="table-wrap"><table class="al-t co-t"><thead><tr><th>Course</th><th>Lecturer</th><th>📝 Theory + marking guide</th><th>🖥 CBT</th></tr></thead><tbody>
+  {% for r in g.rows %}<tr class="{{ 'co-miss' if not (r.th and r.th.status in ('SUBMITTED','APPROVED')) or not (r.cbt and r.cbt.status in ('SUBMITTED','APPROVED')) }}">
+    <td><b>{{ r.code }}</b><br><small>{{ r.title }}{% if r.extra %} <i>(not in the allocation)</i>{% endif %}</small></td>
+    <td>{{ r.staff or '' }}{% if r.th and r.th.owner_name and r.th.owner_name != r.staff %}<br><small class="muted">sent by {{ r.th.owner_name }}</small>{% endif %}</td>
+    <td>{{ st(r.th, r.late_th) }}
+      {% if r.th %}<div class="ec-act"><a class="btn small green" href="{{ url_for('exam_edit', pid=r.th.id) }}">{{ 'Review' if r.th.status == 'SUBMITTED' else 'Open' }}</a>
+        <span>Questions</span><a class="fbtn pdf" href="{{ url_for('exam_export', pid=r.th.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=r.th.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=r.th.id, what='paper', fmt='xlsx') }}">Excel</a>
+        <span>Guide</span><a class="fbtn pdf" href="{{ url_for('exam_export', pid=r.th.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=r.th.id, what='guide', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=r.th.id, what='guide', fmt='xlsx') }}">Excel</a></div>{% endif %}</td>
+    <td>{{ st(r.cbt, r.late_cbt) }}{% if r.cbt %} <small class="muted">· {{ r.cbt.n }} questions</small>
+      <div class="ec-act"><a class="btn small green" href="{{ url_for('cbt_edit', pid=r.cbt.id) }}">{{ 'Review' if r.cbt.status == 'SUBMITTED' else 'Open' }}</a>
+        <a class="fbtn pdf" href="{{ url_for('exam_collation_cbt', pid=r.cbt.id, fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_collation_cbt', pid=r.cbt.id, fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_collation_cbt', pid=r.cbt.id, fmt='xlsx') }}">Excel</a></div>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endfor %}
+
+<div class="card co-lv">
+  <h2>⏳ Not sent yet <small class="muted">· lecturers and the papers expected from them</small></h2>
+  {% if c.missing %}
+  <form method="post" action="{{ url_for('inbox_remind') }}" class="no-draft" style="margin-bottom:.5rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="what" value="exam">
+    {% for m in c.missing if m.user_id %}{% for x in m.courses %}<input type="hidden" name="who" value="{{ m.user_id }}|{{ x.code }}">{% endfor %}{% endfor %}
+    <button class="btn small gold">⏰ Remind all of them</button></form>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Lecturer</th><th>Expected</th><th></th></tr></thead><tbody>
+  {% for m in c.missing %}<tr><td><b>{{ m.staff or '(no name)' }}</b>{% if not m.user_id %}<br><small class="muted">no account in the app</small>{% endif %}</td>
+    <td>{% for x in m.courses %}<span class="co-chip">{{ x.code }} · {{ x.level }}: {{ x.need|join(' + ') }}</span>{% endfor %}</td>
+    <td>{% if m.user_id %}<form method="post" action="{{ url_for('inbox_remind') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="what" value="exam">{% for x in m.courses %}<input type="hidden" name="who" value="{{ m.user_id }}|{{ x.code }}">{% endfor %}<button class="btn small ghost">⏰ Remind</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted" style="margin:0">✅ Every allocated course of {{ sem }} Semester {{ ses }} has its theory paper and CBT sent.</p>{% endif %}
+</div>
+{% endif %}
+<style>
+.co-switch{display:flex;gap:.4rem;margin:.2rem 0 .7rem}.co-switch a{padding:.45rem 1rem;border-radius:12px;background:#eef2f7;color:#1e293b;font-weight:800;text-decoration:none}.co-switch a.on{background:#1e3a8a;color:#fff}
+.ec-search{display:flex;gap:.4rem;align-items:center;margin-bottom:.5rem}.ec-search input{flex:1;max-width:640px}
+.co-tabs{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.3rem 0}.co-tabs a{padding:.35rem .8rem;border-radius:999px;background:#eef2f7;color:#1e3a8a;text-decoration:none;font-weight:700;font-size:.88rem}.co-tabs a.on{background:#1e3a8a;color:#fff}
+.co-lab{font-weight:800;font-size:.8rem;color:#5b6b62;min-width:4.6rem}
+.co-box .co-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.35rem 0;border-bottom:1px dashed #e3e9e5}.co-box .co-row:last-child{border:0}
+.co-lv h2{margin:0 0 .5rem;font-size:1.15rem}.co-t td{vertical-align:top}.co-miss td{background:#fffaf5}
+.ec-act{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;margin-top:.3rem;font-size:.8rem}.ec-act span{font-weight:700;color:#5b6b62;margin-left:.3rem}
+.co-chip{display:inline-block;background:#fdecea;color:#7a1d14;border-radius:8px;padding:.15rem .5rem;margin:.1rem;font-size:.85rem;font-weight:700}
+</style>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#124d29,#2c9a57)">📍</span><div><h1>Live class</h1>
+    <p>Attendance and tests on the students' phones (same Wi-Fi as this PC). Quick, no paper.</p></div></div>
+</div>
+{% macro pick() %}
+  <div class="field"><label>Course</label><select name="pick" class="lv-pick">
+    {% for c in my %}<option value='{{ c|tojson }}'>{{ c.code }} {{ c.title }} · {{ c.level or c.cls }} · {{ c.semester }} {{ c.session }}</option>{% endfor %}
+    <option value="">✎ Another course (type it below)</option></select></div>
+  <div class="lv-other" {{ 'hidden' if my }}>
+    <div class="form-grid">
+      <div class="field"><label>Course code</label><input name="code" placeholder="CEC 413"></div>
+      <div class="field"><label>Title</label><input name="title" placeholder="Highway Engineering"></div>
+      <div class="field"><label>Level</label><select name="level">{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Semester</label><select name="semester"><option>First</option><option>Second</option></select></div>
+      <div class="field"><label>Session</label><input name="session" value="{{ ses_now }}"></div>
+    </div></div>
+  <div class="field"><label>Programme</label><select name="programme"><option value="">All</option><option>Full Time</option><option>Part Time</option></select></div>
+{% endmacro %}
+{% macro mypick() %}{# v4.6: lectures and tests only for an allocated course #}
+  {% if my %}<div class="field"><label>My allocated course</label><select name="pick">
+    {% for c in my %}<option value='{{ c|tojson }}'>{{ c.code }} {{ c.title }} · {{ c.level or c.cls }}{% if c.cls and 'CIVIL' not in c.cls|upper %} ({{ c.cls }}){% endif %} · {{ c.semester }} {{ c.session }}</option>{% endfor %}</select></div>
+  <div class="form-grid">
+    <div class="field"><label>Programme</label><select name="programme"><option value="">All</option><option>Full Time</option><option>Part Time</option></select></div>
+    <div class="field"><label>Who can join</label><select name="who"><option value="list">Only the students on the course's list</option><option value="anyone">Anyone with the code</option></select></div>
+  </div>
+  <p class="muted" style="font-size:.78rem;margin:.1rem 0 .5rem">The list: the class, its rerunners and the students you added — see <a href="{{ url_for('my_classes') }}">👥 My classes</a>.</p>
+  {% else %}<div class="flash warn">No course is allocated to you for this session. Lectures, attendance and tests are only for your allocated courses — ask the HOD to allocate them (Course Allocation).</div>{% endif %}
+{% endmacro %}
+<div class="grid g2">
+  <form class="card no-draft" method="post" action="{{ url_for('live_att_start') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 style="margin-top:0">📍 Take attendance</h2>
+    {{ mypick() }}
+    <button class="btn green" {{ 'disabled' if not my }}>▶ Start attendance</button>
+    <p class="muted" style="font-size:.8rem;margin:.5rem 0 0">A code shows on your screen and changes every 30 seconds. Students type it (or scan the QR) on their phones.</p>
+  </form>
+  <form class="card no-draft" method="post" action="{{ url_for('live_test_new') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 style="margin-top:0">✍ New live test</h2>
+    {{ mypick() }}
+    <button class="btn green" {{ 'disabled' if not my }}>＋ Set the questions</button>
+    <p class="muted" style="font-size:.8rem;margin:.5rem 0 0">Objective, fill in the gap and write-the-answer. You choose: students see the score at once, or when you release it.</p>
+  </form>
+</div>
+
+{% if feat('materials') %}
+<div class="card" id="mat">
+  <div class="card-head" style="margin-bottom:.4rem"><h2 style="margin:0">📚 Materials &amp; where we stopped</h2></div>
+  {% set g = {} %}{% for mt in mats %}{% set _ = g.setdefault((mt.code, mt.level, mt.programme, mt.semester, mt.session), []).append(mt) %}{% endfor %}
+  {% for k, lst in g.items() %}<div class="lm-course"><b>{{ k[0] }}</b> · {{ k[1] }}{% if k[2] %} · {{ k[2] }}{% endif %} · {{ k[3] }} {{ k[4] }}</div>
+    {% for mt in lst %}<div class="lm-row">
+      <div class="lm-t"><b>{{ mt.title }}</b> <small class="muted">{{ mt.fname }}</small>
+        {% if mt.stop %}<div class="lm-stop">📌 Continue from <b>{{ mt.stop.upto }}</b>{% if mt.stop.topic %} — {{ mt.stop.topic }}{% endif %} <small>(last class {{ mt.stop.at[:10]|nice_date }})</small></div>
+        {% else %}<div class="lm-stop none">📌 Not started yet</div>{% endif %}</div>
+      <div class="lm-b">{% if mt.readable or mt.fname.lower().endswith('.pdf') %}<a class="btn small green" href="{{ url_for('mat_teach', mid=mt.id) }}">📖 Teach</a>{% endif %}
+        <a class="btn small ghost" href="{{ url_for('mat_view', mid=mt.id) }}">📌 Where we stopped</a>
+        {% if mt.readable %}<a class="btn small gold" href="{{ url_for('mat_view', mid=mt.id) }}#test">✍ Create test</a>{% endif %}
+        <a class="btn small ghost" href="{{ url_for('mat_file', mid=mt.id) }}">⬇</a></div>
+    </div>{% endfor %}
+  {% else %}<p class="muted">No material yet. Upload your notes below — the students of the class see them too.</p>{% endfor %}
+  <details class="lm-up" {{ 'open' if not mats }}><summary>⬆ Upload material</summary>
+  <form method="post" action="{{ url_for('mat_add') }}" enctype="multipart/form-data" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="live">
+    {{ pick() }}
+    <div class="field"><label>Title <small class="muted">(e.g. Chapter 3 — Geometric design)</small></label><input name="title" maxlength="150"></div>
+    <div class="field"><label>File(s) <small class="muted">PDF, PowerPoint or Word can also make tests · max 30 MB each</small></label><input type="file" name="file" multiple required></div>
+    <button class="btn green">⬆ Upload</button></form></details>
+</div>
+{% endif %}
+{% if tls.running %}<div class="flash ok">🔒 Secure page for the camera (face check): students open <b>{{ secure_link.replace('/login', '') }}</b> and tap “Advanced → Proceed” once on each phone.</div>{% endif %}
+<div class="card">
+  <h2 style="margin-top:0">✍ My tests</h2>
+  {% if not tests %}<p class="muted">No test yet.</p>{% endif %}
+  {% set groups = {} %}{% for t in tests if t.status != 'DRAFT' %}{% set _ = groups.setdefault((t.code, t.session, t.semester, t.level, t.programme), []).append(t) %}{% endfor %}
+  {% for k, lst in groups.items() %}<div class="lv-course"><div><b>{{ k[0] }}</b> · {{ k[3] }}{% if k[4] %} · {{ k[4] }}{% endif %} · {{ k[2] }} {{ k[1] }} <span class="muted">— {{ lst|length }} test{{ 's' if lst|length != 1 }} held</span></div>
+    <a class="btn small gold" href="{{ url_for('live_test_summary', code=k[0], session=k[1], semester=k[2], level=k[3], programme=k[4]) }}">📊 Semester test (average)</a></div>{% endfor %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Test</th><th>Course</th><th class="c">Questions</th><th>Status</th><th class="c">Students</th><th></th></tr></thead><tbody>
+  {% for t in tests %}<tr><td><b>{{ t.name }}</b></td><td>{{ t.code }} · {{ t.level }} · {{ t.semester }} {{ t.session }}</td><td class="c">{{ t.nq }}</td>
+    <td>{% if t.status == 'OPEN' %}<span class="pill APPROVED">● ON · code {{ t.join_code }}</span>{% elif t.status == 'CLOSED' %}<span class="pill">Ended{{ ' · released' if t.released }}</span>{% else %}<span class="pill DRAFT">Not started</span>{% endif %}</td>
+    <td class="c">{{ t.n }}</td>
+    <td><a class="btn small green" href="{{ url_for('live_test_edit' if t.status == 'DRAFT' else 'live_test', tid=t.id) }}">Open</a></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">📍 Attendance records</h2>
+  {% if not courses %}<p class="muted">No attendance taken yet.</p>{% endif %}
+  {% for k, lst in courses.items() %}
+  <div class="lv-course"><div><b>{{ k[2] }}</b> · {{ k[3] }}{% if k[4] %} · {{ k[4] }}{% endif %} · {{ k[1] }} {{ k[0] }} <span class="muted">— {{ lst|length }} class{{ 'es' if lst|length != 1 }}</span></div>
+    <div class="row" style="gap:.3rem">
+      {% for a in lst if not a.closed_at %}<a class="btn small green" href="{{ url_for('live_att', aid=a.id) }}">● Open now ({{ a.n }})</a>{% endfor %}
+      <a class="btn small ghost" href="{{ url_for('live_att_record', code=k[2], session=k[0], semester=k[1], level=k[3], programme=k[4]) }}">📋 Record</a>
+      <a class="btn small ghost" href="{{ url_for('live_att_with_result', code=k[2], session=k[0], semester=k[1], level=k[3], programme=k[4]) }}">📋 Result with attendance</a></div></div>
+  {% endfor %}
+</div>
+{% if me.role in ('admin', 'hod') %}
+<details class="card"><summary><b>📜 Rules and regulations</b> <small class="muted">— students read and accept them before marking attendance and before every test</small></summary>
+  <form method="post" action="{{ url_for('live_rules_save') }}" class="no-draft" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid g2"><div class="field"><label>Attendance rules (one rule per line)</label><textarea name="att" rows="7">{{ rules_att }}</textarea></div>
+      <div class="field"><label>Test rules (one rule per line)</label><textarea name="test" rows="7">{{ rules_test }}</textarea></div></div>
+    <small class="muted">The rules for leaving the page (strict tests) and for the face check are added by themselves.</small><br>
+    <button class="btn green" style="margin-top:.4rem">Save rules</button></form>
+</details>{% endif %}
+<script>
+document.querySelectorAll('form').forEach(function (f) {
+  var p = f.querySelector('.lv-pick'), o = f.querySelector('.lv-other'); if (!p) return;
+  function sh() { o.hidden = p.value !== ''; } p.addEventListener('change', sh); sh();
+});
+</script>
+{% endblock %}

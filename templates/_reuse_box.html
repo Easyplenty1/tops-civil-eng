@@ -1,0 +1,40 @@
+{# v4.8 — ♻ reuse another session. rc = reuse_ctx(kind, session, sem) #}
+{% if rc %}
+{% if rc.report %}{% set r = rc.report %}
+<div class="reuse-rep {{ 'warn' if r.flags }}">
+  <div class="reuse-top"><b>♻ Copied from {{ r.from }}</b> <small>({{ 'replaced' if r.how == 'replace' else 'only what was empty was filled' }} · {{ r.n }} · {{ r.at[:16] }} · {{ r.by }})</small>
+    — this is a <b>DRAFT</b>: check it, change what is different, then Publish.</div>
+  {% if r.flags %}<p style="margin:.4rem 0 .2rem"><b>Please check {{ r.flags|length }} thing{{ 's' if r.flags|length != 1 }}</b> — if it is good as it is, carry on; if not, choose another lecturer:</p>
+  <ul>{% for x in r.flags %}<li>{% if x.code %}<b>{{ x.code }}</b> · {{ x.cls }} — {% endif %}{{ x.why }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="{{ url_for('reuse_done') }}" class="no-draft" style="margin-top:.4rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ rc.kind }}">
+    <input type="hidden" name="session" value="{{ rc.session }}"><input type="hidden" name="semester" value="{{ rc.sem }}">
+    <button class="btn small green">✓ I have checked it — hide this</button></form>
+</div>
+{% endif %}
+{% if rc.sources %}
+<details class="reuse-box" {{ 'open' if not rc.have and not rc.report }}>
+  <summary>♻ <b>Reuse another session</b> <small class="muted">— copy {{ {'alloc': 'the Course Allocation', 'tt': 'the Time Table', 'proj': 'last session\'s project arrangement'}[rc.kind] }} and just change the session</small></summary>
+  {% if rc.kind == 'proj' %}
+  <form method="post" action="{{ url_for('reuse_projects') }}" class="no-draft reuse-f">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ rc.session }}">
+    <label>Copy from <select name="from">{% for s in rc.sources %}<option>{{ s.session }}</option>{% endfor %}</select></label>
+    <label>Programme <select name="programme"><option>HND</option><option>ND</option></select></label>
+    <button class="btn small green">♻ Share the new students the same way</button>
+    <small class="muted">Same supervisors and the same way of sharing as that session. You see a preview first; nothing is saved until you press Start.</small>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('reuse_allocation' if rc.kind == 'alloc' else 'reuse_timetable') }}" class="no-draft reuse-f"
+        onsubmit="var h=this.querySelector('input[name=how]:checked');return !h||h.value!='replace'||{{ 'true' if not rc.have else 'false' }}||confirm('Replace what is already in {{ rc.session }} with the copy?')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ rc.session }}"><input type="hidden" name="semester" value="{{ rc.sem }}">
+    <label>Copy from <select name="from">{% for s in rc.sources %}<option>{{ s.session }}</option>{% endfor %}</select></label>
+    <label class="chk"><input type="checkbox" name="both" value="1" checked> Both semesters</label>
+    {% if rc.have %}<span class="reuse-how"><label class="chk"><input type="radio" name="how" value="fill" checked> Only fill what is empty</label>
+      <label class="chk"><input type="radio" name="how" value="replace"> Replace what is there</label></span>{% else %}<input type="hidden" name="how" value="replace">{% endif %}
+    <button class="btn small green">♻ Copy into {{ rc.session }}</button>
+    <small class="muted">It comes in as a Draft{% if rc.kind == 'tt' %}; the lecturers follow the new Course Allocation{% endif %}. Service courses and venues are kept.</small>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
+{% endif %}

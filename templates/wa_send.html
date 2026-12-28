@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📲 Send to WhatsApp</h1><div class="spacer"></div>
+  {% if wa_lead() %}<a class="btn ghost small" href="{{ url_for('wa_hub') }}">All WhatsApp messages ›</a>{% endif %}</div>
+
+<div class="card wa-card" id="wa" data-k="{{ k }}" data-log="{{ url_for('wa_log') }}" data-csrf="{{ csrf }}">
+  <h2 style="margin-top:0">{{ msg.title }}</h2>
+  {% if k == 'notice' %}
+  <div class="form-grid">
+    <div class="field"><label>Heading</label><input id="nt-title" placeholder="Departmental meeting" value="Departmental meeting"></div>
+    <div class="field"><label>Date and time</label><input id="nt-when" placeholder="Monday 7 December 2026, 10:00 am"></div>
+    <div class="field"><label>Venue</label><input id="nt-where" placeholder="HOD's office"></div>
+  </div>
+  {% endif %}
+  <div class="field"><label>Message</label>
+    <textarea id="wa-base" rows="{{ 10 if msg.text|length > 200 else 6 }}" style="width:100%">{{ msg.text }}</textarea></div>
+  <div class="field"><label>Your comment (what you want to explain; it is added under the message)</label>
+    <textarea id="wa-note" rows="3" style="width:100%" placeholder="For example: Please this is important. Those who have not sent should do so before Friday."></textarea></div>
+  <p class="small muted" style="margin:.2rem 0 .6rem">Signed: <b>{{ sig|replace('_', '') }}</b></p>
+  <input type="hidden" id="wa-sig" value="{{ sig }}">
+
+  {% if msg.files %}
+  <div class="field"><label>File(s) to send with it</label>
+    {% for u, label, on in msg.files %}<label class="chk"><input type="checkbox" class="wa-file" value="{{ u }}" data-label="{{ label }}" {{ 'checked' if on }}> {{ label }}</label>{% endfor %}
+  </div>
+  {% endif %}
+  {% if k in ('notice', 'free', 'request', 'allocation', 'timetable', 'projects', 'sfr', 'res_done') %}
+  <form method="post" action="{{ url_for('wa_upload') }}" enctype="multipart/form-data" class="row" style="gap:.4rem;flex-wrap:wrap;margin:.4rem 0">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="k" value="{{ k }}">
+    {% for x in ('session','semester','level','prog') %}{% if args.get(x) %}<input type="hidden" name="{{ x }}" value="{{ args.get(x) }}">{% endif %}{% endfor %}
+    <input type="file" name="file"><button class="btn small ghost">📎 Attach another file (minutes, letter, picture)</button>
+  </form>
+  {% endif %}
+
+  {% if groups %}
+  <div class="field"><label>Send to</label>
+    <div class="row" style="gap:.6rem;flex-wrap:wrap">{% for g in groups %}<label class="chk"><input type="radio" name="wa-grp" value="{{ g.name }}" data-link="{{ g.link }}" {{ 'checked' if loop.first }}> {{ g.name }}</label>{% endfor %}
+      <label class="chk"><input type="radio" name="wa-grp" value="" data-link=""> Another chat</label></div>
+  </div>
+  {% endif %}
+
+  <div class="row wa-btns" style="gap:.5rem;flex-wrap:wrap;margin-top:.4rem">
+    <button type="button" class="btn green" id="wa-go">📲 Send with WhatsApp</button>
+    <button type="button" class="btn" id="wa-desk">💻 WhatsApp on this PC</button>
+    <button type="button" class="btn ghost" id="wa-copy">📋 Copy the message</button>
+    <button type="button" class="btn ghost" id="wa-open" hidden>👥 Open the group</button>
+    {% if people_url %}<a class="btn gold" href="{{ people_url }}">📲 Send to each person</a>{% endif %}
+  </div>
+  <p class="small muted" id="wa-out" style="margin:.6rem 0 0"></p>
+  <details class="small muted" style="margin-top:.6rem"><summary>How it works</summary>
+    <p>On a phone, <b>Send with WhatsApp</b> opens WhatsApp's share screen with the file attached: pick the group and tap Send. On this PC it opens WhatsApp with the message typed; the file is saved to Downloads, so drag it into the chat. WhatsApp does not let any app post into a group without you, so the last tap is always yours.</p></details>
+</div>
+
+<div class="card">
+  <b>What will be sent</b>
+  <pre id="wa-preview" class="wa-preview"></pre>
+</div>
+<script src="{{ url_for('static', filename='wa.js', v=asset_v) }}"></script>
+{% endblock %}

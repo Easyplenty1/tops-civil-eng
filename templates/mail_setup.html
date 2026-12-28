@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>📧 Email</h1>
+<p class="muted">The app stays on this PC (no web hosting). It sends emails through one email account, whenever this PC has internet. Without internet the emails wait below and go out by themselves when the internet comes back.</p>
+<div class="grid g2">
+<form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save">
+  <h2>The app's email account</h2>
+  <div class="field"><label>Email address the app sends from</label><input type="email" name="user" value="{{ cfg.user }}" placeholder="tops.results@gmail.com" autocomplete="off"></div>
+  <div class="field"><label>Password {% if cfg.has_pass %}<span class="small muted">(saved; leave empty to keep it)</span>{% endif %}</label><input type="password" name="password" autocomplete="new-password" placeholder="{{ '••••••••••••••••' if cfg.has_pass else 'Gmail: the 16-letter App password' }}"></div>
+  <div class="field"><label>Name shown to people</label><input type="text" name="name" value="{{ cfg.name or 'TOPS Result Web' }}"></div>
+  <details><summary class="small">Server (Gmail is already filled in)</summary>
+    <div class="grid g2"><div class="field"><label>Server</label><input type="text" name="host" value="{{ cfg.host }}"></div>
+    <div class="field"><label>Port</label><input type="number" name="port" value="{{ cfg.port }}"></div></div>
+    <p class="small muted">Gmail: smtp.gmail.com, 587. Yahoo: smtp.mail.yahoo.com, 587. Outlook: smtp.office365.com, 587.</p></details>
+  <h3 style="margin-bottom:.3rem">📦 Backups by email</h3>
+  <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="backup" value="1" {{ 'checked' if cfg.backup }}> Email the backup of every department once a day (after 5 pm, or the next time there is internet)</label>
+  <div class="field" style="margin-top:.5rem"><label>Send backups to</label><input type="text" name="backup_to" value="{{ cfg.backup_to }}" placeholder="{{ targets|join(', ') or 'the Admin email confirmed in My Account' }}"></div>
+  <p class="small muted">Empty = the Admin's confirmed email (My Account). Now: <b>{{ targets|join(', ') or 'nobody yet' }}</b>.{% if cfg.backup_last %} Last sent: {{ cfg.backup_last }}.{% endif %}</p>
+  <button class="btn green">Save</button>
+</form>
+<div class="card">
+  <h2>How to get a Gmail App password</h2>
+  <ol class="small">
+    <li>Make (or use) a Gmail for the department, e.g. <b>tops.civil.results@gmail.com</b>.</li>
+    <li>Open <b>myaccount.google.com</b> → <b>Security</b> → turn on <b>2-Step Verification</b>.</li>
+    <li>Search <b>App passwords</b> in the Google Account → type a name (TOPS Result Web) → <b>Create</b>.</li>
+    <li>Copy the 16 letters and paste them as the password here. Save.</li>
+    <li>Press <b>Send a test email</b>.</li>
+  </ol>
+  <form method="post" class="row" style="gap:.5rem;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="test">
+    <input type="email" name="to" placeholder="send the test to…" value="{{ my_email() or cfg.user }}" style="min-width:14rem"><button class="btn green">✉ Send a test email</button></form>
+  <form method="post" style="margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="backup_now"><button class="btn ghost">📦 Email the backups now</button></form>
+</div>
+</div>
+<div class="card">
+  <h2>Emails ({{ waiting }} waiting)</h2>
+  {% if state.last_error %}<p class="flash warn small">Last try: {{ state.last_error }}</p>{% endif %}
+  <form method="post" style="margin-bottom:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="send"><button class="btn ghost small">↻ Send the waiting ones now</button></form>
+  {% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Dept</th><th>To</th><th>Subject</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr><td class="small">{{ r.created_at[:16] }}</td><td>{{ r.dept_name }}</td><td>{{ r.to_addr }}</td><td>{{ r.subject }}</td>
+    <td>{% if r.status == 'sent' %}<span class="tag ok">sent {{ (r.sent_at or '')[11:16] }}</span>{% elif r.status == 'wait' %}<span class="tag">waiting{% if r.tries %} ({{ r.tries }} tries){% endif %}</span>{% else %}<span class="tag warn">failed</span>{% endif %}{% if r.error and r.status != 'sent' %}<br><span class="small muted">{{ r.error[:120] }}</span>{% endif %}</td>
+    <td style="white-space:nowrap">{% if r.status != 'sent' %}<form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="retry"><input type="hidden" name="id" value="{{ r.id }}"><button class="btn ghost small">↻</button></form><form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="delete"><input type="hidden" name="id" value="{{ r.id }}"><button class="btn ghost small">🗑</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">No emails yet.</p>{% endif %}
+</div>
+{% endblock %}

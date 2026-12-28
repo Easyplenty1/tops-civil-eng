@@ -1,0 +1,24 @@
+{# 3.0 Dec: 🧪 the lecturer's practical courses this semester #}
+{% set pm = prac_mine() %}{% if pm %}
+<div class="card prac-card">
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem">
+    <b>🧪 Practicals of {{ pm.sem }} semester {{ pm.ses }}</b>
+    {% if pm.left %}<span class="pill LATE">{{ pm.left }} course(s) waiting for your number</span>{% else %}<span class="pill APPROVED">✔ All entered. Thank you.</span>{% endif %}
+  </div>
+  <p class="small muted" style="margin:.3rem 0 .5rem">Your course(s) below have practicals. Open a course to see what to cover. At the end of the semester (or as you go), enter how many practicals you carried out.</p>
+  <div class="table-wrap"><table class="al-t prac-t">
+    <thead><tr><th>Course</th><th>Practicals</th><th>Carried out</th><th>Coverage</th><th></th></tr></thead>
+    <tbody>{% for r in pm.rows %}
+      <tr><td><a href="{{ url_for('prac_course', code=r.code, session=pm.ses, semester=pm.sem) }}"><b>{{ r.code }}</b></a><br><small class="muted">{{ r.title }}</small></td>
+        <td class="c"><b>{{ r.total }}</b></td>
+        <td><form method="post" action="{{ url_for('prac_enter') }}" class="row" style="gap:.3rem;flex-wrap:nowrap">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ r.code }}">
+          <input type="hidden" name="session" value="{{ pm.ses }}"><input type="hidden" name="semester" value="{{ pm.sem }}">
+          <input type="hidden" name="back" value="{{ url_for('dashboard') }}">
+          <input name="done" value="{{ r.done if r.done is not none else '' }}" inputmode="numeric" style="width:4.2rem" placeholder="0 to {{ r.total }}">
+          <button class="btn small green">Save</button></form></td>
+        <td class="c">{% if r.pct is not none %}<b>{{ r.pct }}%</b>{% else %}<span class="muted">waiting</span>{% endif %}</td>
+        <td><a class="btn small ghost" href="{{ url_for('prac_course', code=r.code, session=pm.ses, semester=pm.sem) }}">What to cover ›</a></td></tr>
+    {% endfor %}</tbody></table></div>
+</div>
+{% endif %}

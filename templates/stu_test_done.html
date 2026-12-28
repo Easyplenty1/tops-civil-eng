@@ -1,0 +1,21 @@
+{% extends "student_base.html" %}
+{% block title %}{{ t.name }} · {{ t.code }}{% endblock %}
+{% block content %}
+<nav class="tabs"><a href="{{ url_for('stu_live') }}">← Attendance &amp; Tests</a></nav>
+<div class="card" style="text-align:center;margin-top:.8rem">
+  <h2 style="margin:0">{{ t.name }} · {{ t.code }}</h2>
+  {% if x.reason %}<div class="{{ 'flash warn' if x.reason.startswith('Auto') else 'muted' }}" style="margin:.6rem 0">{{ '⛔ ' if x.reason.startswith('Auto') }}{{ x.reason }}</div>{% endif %}
+  {% if visible %}<div class="sl-big">{{ '%g'|format(score) }} <span>/ {{ '%g'|format(full) }}</span></div>
+    {% if qs|selectattr('t', 'equalto', 'write')|list and not x.manual|length > 2 %}<p class="muted">Written answers may still be marked by your lecturer.</p>{% endif %}
+  {% else %}<p style="font-size:1.1rem">✅ <b>Submitted.</b> Your score will show here when your lecturer releases it.</p>{% endif %}
+</div>
+{% if visible and t.corrections %}
+<div class="card"><h2 style="margin-top:0">Corrections</h2>
+{% for q in qs %}{% set a = ans.get(loop.index0|string) %}
+  <div class="sl-cor"><b>{{ loop.index }}.</b> {{ q.q }}<br>
+  {% if q.t == 'obj' %}{% set ok = a is not none and a|int == q.ans %}<span class="{{ 'good' if ok else 'bad' }}">{{ '✔' if ok else '✘' }} Your answer: {{ q.opts[a|int] if a is not none and a|int < q.opts|length else '—' }}</span>{% if not ok %} · <b>Right answer: {{ q.opts[q.ans] }}</b>{% endif %}
+  {% elif q.t == 'gap' %}{% set ok = gap_ok(a, q.ans) %}<span class="{{ 'good' if ok else 'bad' }}">{{ '✔' if ok else '✘' }} Your answer: {{ a or '—' }}</span>{% if not ok %} · <b>Right answer: {{ q.ans }}</b>{% endif %}
+  {% else %}<span class="muted">Written answer — marked by your lecturer.</span>{% endif %}</div>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}

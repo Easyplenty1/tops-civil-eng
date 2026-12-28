@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>✍ {{ t.name }} <small class="muted">· {{ t.code }} {{ t.title }} · {{ t.level }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('live_hub') }}">← Live class</a></div>
+<form method="post" class="no-draft" id="lt-form" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="questions" id="lt-json">
+<div class="card">
+  <div class="form-grid">
+    <div class="field"><label>Test name</label><input name="name" value="{{ t.name }}" maxlength="60"></div>
+    <div class="field"><label>Time (minutes)</label><input name="minutes" type="number" min="1" max="240" value="{{ t.minutes }}"></div>
+    <div class="field"><label>Scale the score to (e.g. the TEST mark)</label><input name="out_of" type="number" min="1" max="100" step="0.5" value="{{ '%g'|format(t.out_of) }}"></div>
+  </div>
+  <div class="row" style="gap:1.2rem;flex-wrap:wrap">
+    <label class="chk"><input type="radio" name="show_mode" value="release" {{ 'checked' if t.show_mode != 'instant' }}> Students see the score <b>when I release it</b></label>
+    <label class="chk"><input type="radio" name="show_mode" value="instant" {{ 'checked' if t.show_mode == 'instant' }}> Students see the score <b>straight away</b> after submitting</label>
+    <label class="chk"><input type="checkbox" name="corrections" {{ 'checked' if t.corrections }}> Show corrections (the right answers)</label>
+  </div>
+  <div class="lt-proc">
+    <b>🛡 Monitoring</b>
+    <label class="chk"><input type="checkbox" name="strict" {{ 'checked' if t.strict }}> <b>Strict:</b> leaving the test page (switching tab / app, minimizing) gives warning 1, warning 2, and the <b>3rd submits the test</b></label>
+    <label class="chk"><input type="checkbox" name="face" {{ 'checked' if t.face }}> <b>Face check</b> with the phone camera: no face or two faces counts as a warning (a photo is kept for you). Students use the secure page (https) — they tap “Advanced → Proceed” once.</label>
+  </div>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Questions <small class="muted" id="lt-sum"></small></h2>
+  <div id="lt-list"></div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.6rem">
+    <button type="button" class="btn ghost" data-add="obj">＋ Objective</button>
+    <button type="button" class="btn ghost" data-add="gap">＋ Fill in the gap</button>
+    <button type="button" class="btn ghost" data-add="write">＋ Write the answer</button>
+    {% if cbts %}<select name="cbt" class="csel" style="max-width:16rem"><option value="">⤓ Use my CBT questions…</option>{% for c in cbts %}<option value="{{ c.id }}">{{ c.code }} · {{ c.semester }} {{ c.session }} ({{ c.n }})</option>{% endfor %}</select>
+    <button class="btn ghost" name="action" value="import_cbt">Add them</button>{% endif %}
+  </div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.5rem"><small class="muted">📥 Questions saved before (Excel):</small>
+    <input type="file" name="qfile" accept=".xlsx"><button class="btn ghost small" name="action" value="import_x">Add from file</button></div>
+  <p class="muted" style="font-size:.8rem">Fill in the gap: put ____ where the gap is; if more than one answer is right, separate them with / (e.g. gradient / slope).</p>
+</div>
+<div class="row" style="gap:.5rem">
+  <button class="btn" name="action" value="save">💾 Save</button>
+  <button class="btn green" name="action" value="start" onclick="return confirm('Start the test now? A join code will show for the students.')">▶ Start test</button>
+</div>
+</form>
+<div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.8rem;align-items:center">
+  <a class="btn ghost small" href="{{ url_for('live_test_qx', tid=t.id) }}">⬇ Save questions (Excel)</a>
+  <form method="post" action="{{ url_for('live_test_copy', tid=t.id) }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">⧉ Use again (a copy)</button></form>
+  <form method="post" action="{{ url_for('live_test_delete', tid=t.id) }}" class="no-draft" onsubmit="return confirm('Delete this test?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">🗑 Delete test</button></form>
+</div>
+<template id="lt-tpl"><div class="lt-q"><div class="lt-h"><b class="lt-n"></b> <span class="pill lt-k"></span>
+  <label>Marks <input class="lt-m" type="number" min="0.5" step="0.5" style="width:4.5rem"></label>
+  <button type="button" class="btn ghost small lt-up">↑</button><button type="button" class="btn ghost small lt-dn">↓</button><button type="button" class="btn ghost small lt-del">✕</button></div>
+  <textarea class="lt-text" rows="2" placeholder="Type the question"></textarea>
+  <div class="lt-opts"></div><input class="lt-ans" placeholder=""></div></template>
+<script>
+(function () {
+  var qs = {{ qs|tojson }}, K = {{ KINDS|tojson }}, list = document.getElementById('lt-list');
+  function draw() {
+    list.innerHTML = '';
+    var tot = 0;
+    qs.forEach(function (q, i) {
+      var n = document.getElementById('lt-tpl').content.cloneNode(true), box = n.querySelector('.lt-q');
+      n.querySelector('.lt-n').textContent = (i + 1) + '.'; var k = n.querySelector('.lt-k'); k.textContent = K[q.t]; k.className = 'pill lt-k k-' + q.t;
+      var m = n.querySelector('.lt-m'); m.value = q.marks || 1; m.oninput = function () { q.marks = parseFloat(m.value) || 1; sum(); };
+      var tx = n.querySelector('.lt-text'); tx.value = q.q || ''; tx.oninput = function () { q.q = tx.value; };
+      var an = n.querySelector('.lt-ans'), op = n.querySelector('.lt-opts');
+      if (q.t === 'obj') {
+        an.remove(); q.opts = q.opts && q.opts.length ? q.opts : ['', '', '', ''];
+        q.opts.forEach(function (o, j) {
+          var r = document.createElement('div'); r.className = 'lt-o';
+          r.innerHTML = '<input type="radio" name="ok' + i + '"' + (q.ans === j ? ' checked' : '') + ' title="the correct option"><input class="lt-ot" placeholder="Option ' + 'ABCDEF'[j] + '">';
+          r.querySelector('.lt-ot').value = o; r.querySelector('.lt-ot').oninput = function (e) { q.opts[j] = e.target.value; };
+          r.querySelector('[type=radio]').onchange = function () { q.ans = j; };
+          op.appendChild(r);
+        });
+        var more = document.createElement('button'); more.type = 'button'; more.className = 'btn ghost small'; more.textContent = '＋ option';
+        more.onclick = function () { if (q.opts.length < 6) { q.opts.push(''); draw(); } }; op.appendChild(more);
+        var hint = document.createElement('small'); hint.className = 'muted'; hint.textContent = ' ● = the correct option'; op.appendChild(hint);
+      } else if (q.t === 'gap') { an.value = q.ans || ''; an.placeholder = 'Correct answer(s), e.g. gradient / slope'; an.oninput = function () { q.ans = an.value; }; }
+      else { an.value = q.ans || ''; an.placeholder = 'Marking note for you (optional) — you mark this one'; an.oninput = function () { q.ans = an.value; }; }
+      n.querySelector('.lt-del').onclick = function () { if (confirm('Remove question ' + (i + 1) + '?')) { qs.splice(i, 1); draw(); } };
+      n.querySelector('.lt-up').onclick = function () { if (i) { qs.splice(i - 1, 0, qs.splice(i, 1)[0]); draw(); } };
+      n.querySelector('.lt-dn').onclick = function () { if (i < qs.length - 1) { qs.splice(i + 1, 0, qs.splice(i, 1)[0]); draw(); } };
+      list.appendChild(n);
+    });
+    sum();
+  }
+  function sum() { var t = 0; qs.forEach(function (q) { t += parseFloat(q.marks) || 1; }); document.getElementById('lt-sum').textContent = '— ' + qs.length + ' question(s), ' + t + ' mark(s)'; }
+  document.querySelectorAll('[data-add]').forEach(function (b) { b.onclick = function () { qs.push({t: b.dataset.add, q: '', marks: b.dataset.add === 'write' ? 5 : 1}); draw(); list.lastElementChild.querySelector('textarea').focus(); }; });
+  document.getElementById('lt-form').addEventListener('submit', function () { document.getElementById('lt-json').value = JSON.stringify(qs); });
+  draw();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+{% set ST = {'DRAFT': 'Draft', 'SUBMITTED': 'Submitted', 'RETURNED': 'Returned', 'APPROVED': 'Approved', 'PAST': 'Past paper'} %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#92400e,#f59e0b)">📁</span><div><h1>Saved work</h1>
+    <p>Every saved exam paper — theory and CBT — in folders. Preview, edit, rename, move, copy and download.</p></div></div>
+  <form class="al-pick" method="get"><input type="hidden" name="kind" value="{{ kind }}">
+    <input type="search" name="q" value="{{ qtxt }}" placeholder="🔍 Find a file (code, title, session…)" style="min-width:15rem"></form>
+</div>
+<nav class="tabs ex-kind">
+  <a href="{{ url_for('exams') }}">📝 Theory</a>
+  <a href="{{ url_for('cbt_list') }}">🖥 CBT (objective)</a>
+  <a href="{{ url_for('exam_files') }}" class="on">📁 Saved work</a>
+</nav>
+<div class="tab-body">
+<div class="fl-wrap">
+  <aside class="fl-tree">
+    <div class="fl-root">📁 Saved work</div>
+    {% macro branch(fl, d) %}
+      {% for c in tree(fl) %}
+        <a href="{{ url_for('exam_files', kind=c.kind, f=c.id) }}" class="fl-node {{ 'on' if c.id == fid and not qtxt }}" style="--d:{{ d }}">
+          {{ '📝' if c.kind == 'theory' and c.sys else ('🖥' if c.kind == 'cbt' and c.sys else ('📂' if c.id == fid else '📁')) }} {{ c.name }}
+          {% if counts.get(c.id) %}<small>{{ counts[c.id] }}</small>{% endif %}</a>
+        {% if c.kind == kind %}{{ branch(c.id, d + 1) }}{% endif %}
+      {% endfor %}
+    {% endmacro %}
+    {{ branch(crumbs[0].id, 0) }}
+    <p class="muted fl-hint">Theory and CBT are kept apart: folders you make inside 📝 Theory hold theory papers, inside 🖥 CBT hold CBT papers.</p>
+  </aside>
+
+  <section class="fl-main">
+    <div class="fl-crumbs">{% for c in crumbs %}{% if not loop.first %}<span>›</span>{% endif %}{% if loop.first %}<b>📁 {{ c.name }}</b>{% else %}<a href="{{ url_for('exam_files', kind=c.kind, f=c.id) }}">{{ c.name }}</a>{% endif %}{% endfor %}
+      {% if qtxt %}<span>›</span><b>Search: “{{ qtxt }}”</b> <a class="al-link" href="{{ url_for('exam_files', kind=kind, f=fid) }}">clear</a>{% endif %}</div>
+
+    <div class="fl-tools">
+      <form method="post" action="{{ url_for('exam_files_action') }}" class="no-draft fl-new">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="here" value="{{ fid }}">
+        <input name="name" placeholder="New folder name (e.g. 2025/2026 First)" maxlength="120">
+        <button class="pbtn" style="--c:#92400e" name="act" value="new_folder">＋ New folder</button>
+      </form>
+      {% if not cur.sys %}<button class="btn small ghost" type="button" onclick="flRename('folder', {{ cur.id }}, {{ cur.name|tojson }})">✎ Rename this folder</button>{% endif %}
+    </div>
+
+    <form method="post" action="{{ url_for('exam_files_action') }}" class="no-draft" id="fl-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="here" value="{{ fid }}">
+      <div class="fl-bar">
+        <label class="chk"><input type="checkbox" id="fl-all"> All</label>
+        <span class="muted" id="fl-n">nothing ticked</span>
+        <span class="spacer"></span>
+        <select name="target" class="fl-sel">
+          <option value="">— to folder —</option>
+          {% for fl, d in flat %}<option value="{{ fl.id }}">{{ '   ' * d }}{{ '📝' if fl.sys and kind == 'theory' else ('🖥' if fl.sys else '📁') }} {{ fl.name }}</option>{% endfor %}
+        </select>
+        <button class="pbtn" style="--c:#1e3a8a" name="act" value="move">➜ Move</button>
+        <button class="pbtn" style="--c:#0f766e" name="act" value="copy">⧉ Copy</button>
+        <button class="pbtn" style="--c:#b91c1c" name="act" value="delete" onclick="return confirm('Delete the ticked items? Only copies are deleted; a deleted folder’s contents move up one level.')">🗑 Delete</button>
+      </div>
+
+      {% if not subs and not files %}<div class="al-empty">{{ 'Nothing matches your search.' if qtxt else 'This folder is empty. Move or copy files here with the buttons above.' }}</div>{% endif %}
+      <div class="table-wrap"><table class="al-t fl-t">
+        {% if subs or files %}<thead><tr><th style="width:2rem"></th><th>Name</th><th>Course · session</th><th>Status</th><th class="c">Qs</th><th></th></tr></thead>{% endif %}
+        <tbody>
+        {% if not qtxt %}{% for s in subs %}<tr class="fl-dir">
+          <td><input type="checkbox" name="folder" value="{{ s.id }}" {{ 'disabled' if s.sys }}></td>
+          <td colspan="3"><a href="{{ url_for('exam_files', kind=s.kind, f=s.id) }}"><b>{{ '📝' if s.kind=='theory' and s.sys else ('🖥' if s.sys else '📁') }} {{ s.name }}</b></a></td>
+          <td class="muted" style="white-space:nowrap">{{ counts.get(s.id, 0) }} file{{ 's' if counts.get(s.id, 0) != 1 }}</td>
+          <td class="fl-acts"><a class="btn small ghost" href="{{ url_for('exam_files', kind=s.kind, f=s.id) }}">Open</a>
+            {% if not s.sys %}<button class="btn small ghost" type="button" onclick="flRename('folder', {{ s.id }}, {{ s.name|tojson }})">✎ Rename</button>{% endif %}</td>
+        </tr>{% endfor %}{% endif %}
+        {% for p in files %}<tr>
+          <td><input type="checkbox" name="file" value="{{ p.id }}"></td>
+          <td><b>{{ '📝' if kind == 'theory' else '🖥' }} {{ p.fname }}</b>{% if p.copy_of %} <span class="fl-copy-tag">copy</span>{% endif %}
+            {% if p.where %}<br><small class="muted">in {{ p.where }}</small>{% endif %}
+            {% if me.id != p.owner_id %}<br><small class="muted">by {{ p.owner_name }}</small>{% endif %}</td>
+          <td><b>{{ p.code }}</b> {{ p.title }}<br><small class="muted">{{ level_text(p.cls) }} · {{ p.semester }} Sem. {{ p.session }} · changed {{ (p.updated_at or '')[:10] }}</small></td>
+          <td>{% if p.copy_of %}<span class="ex-st draft">Copy</span>{% else %}<span class="ex-st {{ p.status|lower }}">{{ ST.get(p.status, p.status) }}</span>{% endif %}</td>
+          <td class="c">{{ p.nq or '' }}</td>
+          <td class="fl-acts">
+            <a class="btn small ghost" href="{{ url_for('exam_file_preview', kind=kind, pid=p.id) }}">👁 Preview</a>
+            <a class="btn small ghost" href="{{ url_for('exam_edit' if kind == 'theory' else 'cbt_edit', pid=p.id) }}">✏ Edit</a>
+            <button class="btn small ghost" type="button" onclick="flRename('file', {{ p.id }}, {{ p.fname|tojson }})">✎ Rename</button>
+            {% if kind == 'theory' %}{% if p.body %}<a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='docx') }}">Word</a>{% endif %}
+            {% else %}{% if p.nq %}<a class="fbtn xls" href="{{ url_for('cbt_export', pid=p.id, fmt='xlsx') }}">CBT Excel</a>{% endif %}{% endif %}
+          </td>
+        </tr>{% endfor %}
+        </tbody></table></div>
+    </form>
+    <form method="post" action="{{ url_for('exam_files_action') }}" class="no-draft" id="fl-rn" hidden>
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="here" value="{{ fid }}">
+      <input type="hidden" name="act"><input type="hidden" name="id"><input type="hidden" name="name"></form>
+    <p class="muted" style="font-size:.8rem;margin-top:.6rem">A <b>copy</b> is your own working file: it opens in the same editor, is never sent to the HOD / Examiner and is never collated. The real paper of each course stays with the course — it can be moved into any folder and renamed here, but not deleted.</p>
+  </section>
+</div>
+</div>
+<script>
+function flRename(what, id, old) {
+  var n = prompt(what === 'folder' ? 'New folder name:' : 'New file name:', old);
+  if (n === null) return;
+  var f = document.getElementById('fl-rn');
+  var el = f.elements; el['act'].value = what === 'folder' ? 'rename_folder' : 'rename_file'; el['id'].value = id; el['name'].value = n; f.submit();
+}
+(function () {
+  var form = document.getElementById('fl-form'), all = document.getElementById('fl-all'), n = document.getElementById('fl-n');
+  function boxes() { return form.querySelectorAll('input[name=file],input[name=folder]:not([disabled])'); }
+  function count() { var k = 0; boxes().forEach(function (b) { if (b.checked) k++; }); n.textContent = k ? k + ' ticked' : 'nothing ticked'; }
+  all.addEventListener('change', function () { boxes().forEach(function (b) { b.checked = all.checked; }); count(); });
+  form.addEventListener('change', function (e) { if (e.target !== all) count(); });
+  form.addEventListener('submit', function (e) {
+    var act = e.submitter && e.submitter.value;
+    if ((act === 'move' || act === 'copy') && !form.elements['target'].value) { e.preventDefault(); alert('Choose the folder to ' + act + ' them to.'); }
+  });
+})();
+</script>
+{% endblock %}

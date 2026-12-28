@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import 'macros.html' as m with context %}
+{% block title %}Create account · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth">
+  <div class="auth-card">
+    <div class="auth-top">{{ m.crest() }}<h1>Create a lecturer account</h1><p>{{ dept }}. The HOD approves it before you can sign in</p></div>
+    <form class="auth-body" method="post">
+      {{ m.flashes() }}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label>Full name (as it should appear on sheets)</label><input type="text" name="full_name" value="{{ request.form.full_name }}" required></div>
+      {% if reg_depts|length > 1 %}<div class="field"><label>Your department</label><select name="dept" required>{% for d in reg_depts %}<option value="{{ d.key }}" {{ 'selected' if request.form.dept == d.key }}>{{ d.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="field"><label>Username</label><input type="text" name="username" autocapitalize="none" value="{{ request.form.username }}" required></div>
+      <div class="field"><label>Password (4+ characters)</label><input type="password" name="password" required></div>
+      <div class="field"><label>Confirm password</label><input type="password" name="confirm" required></div>
+      {% set cur_q = request.form.sec_q %}{% set req_a = True %}{% include '_secq.html' %}
+      <button class="btn green" type="submit">Send for approval</button>
+      <div class="auth-links"><a href="{{ url_for('login') }}">Back to sign in</a></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

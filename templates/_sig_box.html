@@ -1,0 +1,37 @@
+{# v4.9: a lecturer without a signature is asked for it at once — upload a picture or sign on the screen #}
+<div class="card sigq" id="sign-now">
+  <h2 style="margin:0 0 .3rem">✍ Add your signature — it goes on this result at once</h2>
+  <p class="muted" style="margin:0 0 .6rem;font-size:.88rem">Every result carries the lecturer's signature (screen, Print, PDF, Word, Excel), and the HOD, Examiner and Admin see it too. Add it once — it goes on this result and on every result you saved before.</p>
+  <div class="sigq-grid">
+    <form method="post" action="{{ url_for('signature_quick') }}" class="no-draft sigq-draw">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}"><input type="hidden" name="drawn" id="sigq-data">
+      <b>Sign here</b> <small class="muted">(finger on a phone, mouse on a computer)</small>
+      <canvas id="sigq-pad" width="560" height="180"></canvas>
+      <div class="row" style="gap:.4rem"><button type="button" class="btn small ghost" id="sigq-clear">↺ Clear</button><button class="btn small green" id="sigq-save" disabled>✔ Use this signature</button></div>
+    </form>
+    <form method="post" action="{{ url_for('signature_quick') }}" enctype="multipart/form-data" class="no-draft sigq-up">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+      <b>or upload a picture of it</b> <small class="muted">(PNG / JPG — sign on white paper and snap it)</small>
+      <input type="file" name="signature" accept="image/*" required style="margin:.5rem 0">
+      <button class="btn small green">⬆ Upload signature</button>
+    </form>
+  </div>
+</div>
+<style>
+.sigq{border-left:5px solid #b45309;background:#fffbeb}.sigq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+#sigq-pad{display:block;width:100%;max-width:560px;height:180px;background:#fff;border:2px dashed #d6a64a;border-radius:10px;margin:.4rem 0;touch-action:none;cursor:crosshair}
+</style>
+<script>
+(function(){
+  var c=document.getElementById('sigq-pad'); if(!c) return; var x=c.getContext('2d'), down=false, any=false;
+  function wipe(){x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);} wipe(); x.lineWidth=3; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#0b1f5c';
+  function p(e){var r=c.getBoundingClientRect(), t=e.touches?e.touches[0]:e; return [(t.clientX-r.left)*c.width/r.width,(t.clientY-r.top)*c.height/r.height];}
+  function st(e){down=true; var q=p(e); x.beginPath(); x.moveTo(q[0],q[1]); e.preventDefault();}
+  function mv(e){if(!down) return; var q=p(e); x.lineTo(q[0],q[1]); x.stroke(); any=true; document.getElementById('sigq-save').disabled=false; e.preventDefault();}
+  function en(){down=false;}
+  c.addEventListener('mousedown',st); c.addEventListener('mousemove',mv); window.addEventListener('mouseup',en);
+  c.addEventListener('touchstart',st,{passive:false}); c.addEventListener('touchmove',mv,{passive:false}); c.addEventListener('touchend',en);
+  document.getElementById('sigq-clear').onclick=function(){wipe(); any=false; document.getElementById('sigq-save').disabled=true;};
+  c.closest('form').addEventListener('submit',function(e){ if(!any){e.preventDefault(); return;} document.getElementById('sigq-data').value=c.toDataURL('image/png'); });
+})();
+</script>

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import 'macros.html' as m with context %}
+{% block title %}Sign in · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth">
+  <div class="auth-card">
+    <div class="auth-top">
+      {{ m.crest() }}
+      <h1>{{ inst }}</h1>
+      <p>{{ dept }}: Result Web</p>
+    </div>
+    {% with ads = ads_for('login'), closable = False %}{% include "_ad_ticker.html" %}{% endwith %}
+    <form class="auth-body" method="post" id="login-form">
+      {{ m.flashes() }}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if not personal %}<div class="lg-seg" role="tablist">
+        <button type="button" class="on" data-who="staff" role="tab">👨‍🏫 Staff</button>
+        <button type="button" data-who="student" role="tab">🎓 Student</button>
+      </div>{% endif %}
+      <div class="field"><label for="lg-user" id="lg-lbl">Username</label>
+        <div class="lg-inp"><span id="lg-ic">👤</span><input id="lg-user" type="text" name="username" autocomplete="username" autocapitalize="none" required autofocus placeholder="your username"></div></div>
+      <div class="field"><label for="lg-pw">Password</label>
+        <div class="lg-inp"><span>🔒</span><input id="lg-pw" type="password" name="password" autocomplete="current-password" required placeholder="••••"></div></div>
+      <button class="btn green" type="submit">Sign in</button>
+      {% if gdrive_on() %}<a class="btn pk-btn" href="{{ url_for('google_login_start') }}" style="margin-top:.5rem">🇬 Sign in with Google</a>
+      <p class="small muted pk-note" style="margin:.2rem 0 0">For staff and students who have linked their Gmail.</p>{% endif %}
+      {% set pk = pk_info() %}{% if not pk.off and not personal %}
+      {% if pk.changed %}<p class="flash warn small pk-note" style="text-align:left">🔄 The app's address changed on {{ pk.changed }} (new WiFi / router). Sign in with your password once, then add your fingerprint / face again. The new address is <a href="{{ pk.local }}/login">{{ pk.local }}</a>.</p>{% endif %}
+      <div class="pk-or"><span>or</span></div>
+      {% if pk.here %}<button class="btn pk-btn" type="button" onclick="topsPasskeyLogin(this, document.getElementById('pk-out'))">👆 Sign in with fingerprint / face</button>
+      {% elif pk.self %}<a class="btn pk-btn" href="{{ pk.self }}/login">👆 Fingerprint / face sign-in (this PC: {{ pk.self }})</a>
+      {% else %}<a class="btn pk-btn" href="{{ pk.domain or pk.local }}/login">👆 Fingerprint / face sign-in (secure address)</a>
+      <p class="small muted pk-note">{% if pk.domain %}On <a href="{{ pk.domain }}/login">{{ pk.domain }}</a>{% if pk.local %} or <a href="{{ pk.local }}/login">{{ pk.local }}</a>{% endif %}{% else %}On <a href="{{ pk.local }}/login">{{ pk.local }}</a> (<a href="{{ url_for('pk_trust') }}">install its certificate once</a>){% endif %}.</p>{% endif %}
+      <p id="pk-out" hidden></p>{% endif %}
+      <div class="lg-hint" data-for="student" hidden><span>💡</span><div><b>First time?</b> Your password is <b>123</b>. You will confirm your full name, then fill your details, passport and documents and see your released results.</div></div>
+      <div class="lg-links">
+        <a href="{{ url_for('forgot') }}">🔑 Forgot password?</a>
+        {% if not personal %}<span class="lg-sep"></span><a href="{{ url_for('connect_page') }}">📱 Open on another phone or PC</a>{% endif %}
+        {% if allow_register and not personal %}<span class="lg-sep" data-for="staff"></span><a class="lg-new" data-for="staff" href="{{ url_for('register') }}">👤＋ Create lecturer account</a>{% endif %}
+      </div>
+    </form>
+    <script>
+    (function () {
+      var f = document.getElementById('login-form'), lbl = document.getElementById('lg-lbl'),
+          ic = document.getElementById('lg-ic'), inp = document.getElementById('lg-user');
+      function show(who) {
+        f.querySelectorAll('.lg-seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.who === who); });
+        f.querySelectorAll('[data-for]').forEach(function (x) { x.hidden = x.dataset.for !== who; });
+        lbl.textContent = who === 'student' ? 'Matric number' : 'Username';
+        ic.textContent = who === 'student' ? '🎓' : '👤';
+        inp.placeholder = who === 'student' ? 'e.g. 23PCE001' : 'your username';
+        inp.style.textTransform = who === 'student' ? 'uppercase' : '';
+        try { localStorage.setItem('tops_login_as', who); } catch (e) {}
+      }
+      f.querySelectorAll('.lg-seg button').forEach(function (b) {
+        b.addEventListener('click', function () { show(b.dataset.who); inp.focus(); });
+      });
+      var start = /[?&]as=student/.test(location.search) ? 'student' : 'staff';
+      try { start = localStorage.getItem('tops_login_as') || start; } catch (e) {}
+      show(start);
+    })();
+    </script>
+    <script>window.TOPS_CSRF = {{ csrf|tojson }};</script>
+    <script src="{{ url_for('static', filename='passkey.js', v=asset_v) }}" defer></script>
+    <div class="powered login-pw no-print">Powered by <b>Engr. Isiaka Adigun.H</b> · <span>Easyplenty</span></div>
+  </div>
+</div>
+{% endblock %}

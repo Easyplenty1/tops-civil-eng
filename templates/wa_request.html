@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📨 {{ r.title }}</h1><div class="spacer"></div>
+  {% if wa_lead() %}<a class="btn ghost small" href="{{ url_for('wa_hub') }}">← WhatsApp</a>{% endif %}</div>
+<div class="card">
+  <p style="margin-top:0">Asked by <b>{{ r.by_name }}</b> on {{ r.created_at[:10] }}{% if due %} · please respond by <b>{{ due }}</b>{% endif %}{% if r.closed %} · <span class="pill DRAFT">closed</span>{% endif %}</p>
+  {% if r.body %}<p style="white-space:pre-wrap">{{ r.body }}</p>{% endif %}
+  {% if not r.closed %}
+  <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label>Your answer</label><textarea name="text" rows="3" style="width:100%">{{ mine.text if mine else '' }}</textarea></div>
+    <div class="field"><label>File{{ ' (needed)' if r.want_file }}</label><input type="file" name="file">{% if mine and mine.fname %}<small class="muted"> Sent: {{ mine.fname }}</small>{% endif %}</div>
+    <button class="btn green">{{ '✔ Update my answer' if mine else '📨 Send my answer' }}</button>
+  </form>
+  {% elif mine %}<p>Your answer: {{ mine.text }}</p>{% endif %}
+</div>
+{% if owner %}
+<div class="card">
+  <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><h2 style="margin:0">Answers: {{ replies|length }}</h2>
+    <div class="row" style="gap:.4rem">
+      {% if waiting and not r.closed %}<a class="btn small gold" href="{{ url_for('wa_send', k='request', rid=r.id) }}">📲 Remind on WhatsApp</a>{% endif %}
+      <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost" name="act" value="{{ 'open' if r.closed else 'close' }}">{{ 'Open it again' if r.closed else 'Close the request' }}</button></form></div></div>
+  {% if replies %}<div class="table-wrap" style="margin-top:.5rem"><table class="al-t"><thead><tr><th>Name</th><th>Answer</th><th>File</th><th>When</th></tr></thead><tbody>
+  {% for x in replies %}<tr><td>{{ x.full_name }}</td><td style="white-space:pre-wrap">{{ x.text }}</td><td>{% if x.stored %}<a href="{{ url_for('req_file', rid=r.id, uid=x.user_id) }}">⬇ {{ x.fname }}</a>{% endif %}</td><td class="small">{{ x.at[:16] }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% if waiting %}<p style="margin-bottom:0"><b>Not answered yet ({{ waiting|length }}):</b> {% for p in waiting %}{{ p.full_name }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

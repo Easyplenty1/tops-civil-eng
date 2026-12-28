@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📲 Send to each person</h1><div class="spacer"></div><a class="btn ghost small" href="{{ back }}">← Back</a></div>
+<div class="card">
+  <p style="margin-top:0"><b>{{ msg.title }}</b>. Tap a name: WhatsApp opens the chat with that person, the message already typed. Tap Send, come back, and do the next one.</p>
+  {% if rows %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Name</th><th>WhatsApp</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr><td><b>{{ r.name }}</b></td><td class="mono">{{ r.num or '' }}</td>
+    <td>{% if r.url %}<a class="btn small green" href="{{ r.url }}" target="_blank" rel="noopener">📲 Send</a>{% else %}<a class="btn small ghost" href="{{ r.any }}" target="_blank" rel="noopener" title="No WhatsApp number saved: pick the person in WhatsApp">📲 Choose in WhatsApp</a>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted" style="margin-bottom:0">A number is missing? Each person adds his own on the Dashboard, or the HOD types them on <a href="{{ url_for('wa_numbers') }}">WhatsApp numbers</a>.</p>
+  {% else %}<p style="margin:0">✔ Nobody to remind.</p>{% endif %}
+</div>
+{% endblock %}

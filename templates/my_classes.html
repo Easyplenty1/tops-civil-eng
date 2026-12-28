@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">👥</span><div><h1>My classes</h1>
+    <p>Your allocated courses, level by level, each with its own list of students. Lectures, attendance, tests, materials and assignments of a course are only for the students on its list.</p></div></div>
+</div>
+{% for k, lst in groups.items() %}
+<div class="card">
+  <h2 style="margin-top:0">{{ k[2] }} <small class="muted">· {{ k[1] }} Semester {{ k[0] }}</small></h2>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th class="c">On the list</th><th class="c">Class</th><th class="c">Rerunners</th><th class="c">Added / service</th><th class="c">Lectures</th><th class="c">Attendance</th><th></th></tr></thead><tbody>
+  {% for c in lst %}<tr><td><b>{{ c.code }}</b> {{ c.title }}{% if c.service %}<br><span class="pill blue">🤝 Service course — {{ c.cls }}</span>{% endif %}{% if c.n_form %}<br><small class="muted">{{ c.n_form }} with a Form No. (no matric yet)</small>{% endif %}</td>
+    <td class="c"><b>{{ c.total }}</b></td><td class="c">{{ c.n_class }}</td><td class="c">{{ c.n_rerun }}</td><td class="c">{{ c.n_extra }}</td>
+    <td class="c">{{ c.lectures }}</td><td class="c">{{ (c.pct ~ '%') if c.lectures else '—' }}</td>
+    <td style="white-space:nowrap"><a class="btn small green" href="{{ url_for('my_class_course', session=c.session, semester=c.semester, code=c.code, level=c.level) }}">Open the list</a></td></tr>
+    {% if c.service and not c.total %}<tr><td colspan="8"><div class="flash warn" style="margin:0">Service course: its students are not in our Student Register — open it and paste or upload its class list once.</div></td></tr>{% endif %}
+  {% endfor %}</tbody></table></div>
+</div>
+{% else %}
+<div class="card"><p class="muted" style="margin:0">No course is allocated to you yet. The HOD allocates courses under Course Allocation; they appear here with their students.</p></div>
+{% endfor %}
+{% endblock %}

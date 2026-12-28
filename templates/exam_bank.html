@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1e3a8a,#3b82f6)">📚</span><div><h1>Question bank</h1>
+    <p>{% if admin %}every exam paper kept in the app{% else %}every exam paper you have prepared — kept for reference and for reuse{% endif %}</p></div></div>
+  <a class="al-link" href="{{ url_for('exams') }}">← Exam Questions</a>
+</div>
+<details class="card ex-addpast" {{ 'open' if not courses }}>
+  <summary><b>＋ Add an old paper</b> <small class="muted">— optional: a paper set before this app (Word / PDF, or type it)</small></summary>
+  <form method="post" action="{{ url_for('exam_bank_add') }}" enctype="multipart/form-data" class="no-draft">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="ex-rrow">
+      <label>Course code <input type="text" name="code" placeholder="CEC 413" required></label>
+      <label>Course title <input type="text" name="title" placeholder="Highway Engineering"></label>
+      <label>Class <select name="cls">{% for c in ('ND 1 Civil','ND 2 Civil','HND 1 Civil','HND 2 Civil') %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>Units <input type="number" name="units" min="1" max="4" value="2"></label>
+      <label>Session <input type="text" name="session" placeholder="2023/2024" list="ses-list" required></label>
+      <label>Semester <select name="semester"><option>First</option><option>Second</option></select></label>
+    </div>
+    <datalist id="ses-list">{% for s in sessions %}<option value="{{ s }}">{% endfor %}</datalist>
+    <div class="ex-up"><b>Upload</b> the paper <input type="file" name="file" accept=".docx,.pdf"></div>
+    <p class="muted" style="font-size:.8rem;margin:.4rem 0">or type its questions:</p>
+    <textarea name="body" rows="5" class="ex-body" placeholder="1. (a) …"></textarea>
+    <button class="pbtn" style="--c:#1e3a8a;margin-top:.5rem">Add to the bank</button>
+  </form>
+</details>
+{% if not courses %}<div class="al-empty">No paper yet. Papers you prepare in Exam Questions are kept here automatically.</div>{% endif %}
+{% for code, rows in courses.items() %}
+<h3 class="ex-cls">{{ code }} — {{ rows[0].title }}</h3>
+<div class="table-wrap"><table class="al-t"><thead><tr><th>Session</th><th>Semester</th><th>Class</th>{% if admin %}<th>Lecturer</th>{% endif %}<th>Status</th><th>Question paper</th><th>Marking guide</th><th></th></tr></thead><tbody>
+{% for r in rows %}<tr>
+  <td><b>{{ r.session }}</b></td><td>{{ r.semester }}</td><td>{{ level_text(r.cls) }}</td>{% if admin %}<td>{{ r.owner_name }}</td>{% endif %}
+  <td><span class="ex-st {{ r.status|lower }}">{{ status[r.status] }}</span>{% if r.orig_fmt %} <span class="orig-tag">📎 {{ r.orig_fmt }}</span>{% endif %}</td>
+  <td><a class="fbtn pdf" href="{{ url_for('exam_export', pid=r.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=r.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=r.id, what='paper', fmt='xlsx') }}">Excel</a></td>
+  <td><a class="fbtn pdf" href="{{ url_for('exam_export', pid=r.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=r.id, what='guide', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=r.id, what='guide', fmt='xlsx') }}">Excel</a></td>
+  <td><a class="pbtn ghost" style="--c:#1e3a8a;padding:.3rem .7rem" href="{{ url_for('exam_edit', pid=r.id) }}">Open</a></td>
+</tr>{% endfor %}
+</tbody></table></div>
+{% endfor %}
+{% set aik = ai_kept_sets() %}
+{% if aik %}
+<h3 class="ex-cls">✨ Theory sets written by AI and kept</h3>
+<div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th>Class</th><th>Semester</th><th>Set</th><th>Kept on</th><th></th></tr></thead><tbody>
+{% for k in aik %}<tr><td><b>{{ k.code }}</b> {{ k.title }}</td><td>{{ level_text(k.cls) }}</td><td>{{ k.semester }} {{ k.session }}</td><td>Set {{ k.letter }}</td><td class="small">{{ k.at }}</td>
+  <td><a class="pbtn ghost" style="--c:#7c3aed;padding:.3rem .7rem" href="{{ url_for('ai_qset', sid=k.sid, set=k.letter) }}">View, use or delete</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

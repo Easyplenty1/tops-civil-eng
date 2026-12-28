@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📊 Success Failure Rate (Accreditation)</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('saved_work') }}">← Load Saved Work</a></div>
+<nav class="tabs">
+  <a href="{{ url_for('accreditation', src='saved') }}" class="{{ 'on' if src=='saved' }}">📂 From saved results</a>
+  <a href="{{ url_for('accreditation', src='bs', pm=pm if pm != 40 else None) }}" class="{{ 'on' if src=='bs' }}">📄 From broadsheet(s) PDF</a>
+  <a href="{{ url_for('semres_page') }}" class="{{ 'on' if src=='sr' }}">🎓 Semester results</a>
+</nav>
+<div class="tab-body">
+{% if src == 'saved' %}
+<form method="get">
+  <input type="hidden" name="src" value="saved">
+  <div class="form-grid">
+    <div class="field"><label>Session</label><select name="session">{% for s in sessions %}<option {{ 'selected' if s==sel.session }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Level / Programme</label><select name="level">{% for s in levels %}<option {{ 'selected' if s==sel.level }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Mode</label><select name="mode"><option value="">All</option>{% for m in modes %}<option {{ 'selected' if m==sel.mode }}>{{ m }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Results to use</label><select name="approved"><option value="">All saved results</option><option value="1" {{ 'selected' if sel.approved=='1' }}>Approved only</option></select></div>
+  </div>
+  <button class="btn green">Analyse</button>
+</form>
+{% else %}
+<form method="post" action="{{ url_for('accreditation_upload') }}" enctype="multipart/form-data" class="box-blue">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <b>📄 Upload broadsheet(s)</b>: Semester or Graduation Detail Result Sheet PDFs. Pick <b>one or many at once</b> (hold Ctrl or Shift),
+  e.g. ND I 1st + ND I 2nd + ND II 1st + ND II 2nd. Each broadsheet becomes its own semester section; course names come from the legend on page 1.
+  <br><b>📷 Scanned PDF or photos of the pages?</b> They are read with OCR on this PC (no internet). Photos: all the pages of ONE sheet together, straight, flat and in good light. You check the reading before it is used.
+  <div class="row" style="margin-top:.6rem">
+    <input type="file" name="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff" multiple required style="max-width:340px">
+    <label style="margin:0">Pass mark</label><input type="number" name="pm" value="{{ pm|n }}" min="1" max="100" style="width:5rem">
+    <button class="btn green">⬆ Upload &amp; analyse</button>
+  </div>
+</form>
+{% set oc = ocr_status() %}{% if not oc.ready %}
+<div class="box-amber" id="ocrsetup" style="margin-top:.7rem;padding:.7rem 1rem;border:1px solid #e0a100;background:#fff7e0;border-radius:8px">
+  <b>📷 The OCR program is not on this PC yet</b> (needed only for scanned PDFs and photos; typed PDFs work now).
+  {% if oc.install.state %}<br><span id="ocrinst">{{ oc.install.msg }}</span>{% endif %}
+  {% if oc.install.state != 'downloading' %}
+  <form method="post" action="{{ url_for('sfr_ocr_install') }}" style="margin:.5rem 0 0"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn green small">⬇ Install the OCR program now</button>
+    <small class="muted">It downloads the free Tesseract installer (about 27 MB, internet needed once) and opens it on the main PC: press Next until Finish.
+    Or download it yourself: <a href="{{ oc.page }}" target="_blank" rel="noopener">Tesseract for Windows</a> (the 64 bit installer).</small></form>
+  {% else %}<script>setTimeout(function(){ location.reload(); }, 5000);</script>{% endif %}
+</div>
+{% endif %}
+{% if store %}
+<div class="row" style="margin-top:.7rem">
+  <span class="muted">Loaded {{ store.uploaded }}: {% for b in store.sheets %}<span class="tag" style="background:#e3edfb;color:#1d3f8a">{{ b.file }}{% if b.ocr %} · 📷 OCR{% endif %}</span> {% endfor %}</span>
+  <form method="get" class="row"><input type="hidden" name="src" value="bs"><label style="margin:0">Pass mark</label>
+    <input type="number" name="pm" value="{{ pm|n }}" min="1" max="100" style="width:5rem"><button class="btn small ghost">Recount</button></form>
+  <form method="post" action="{{ url_for('accreditation_clear') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small red">Clear</button></form>
+</div>
+{% endif %}
+{% endif %}
+<p class="muted" style="font-size:.85rem;margin:.7rem 0 0">% Success = passes ÷ registered × 100 (whole number){% if src=='bs' %} — a pass is a score of {{ pm|n }} or more; registered = students with a score in that course{% endif %}. Overall = average of the courses' % Success (1 decimal).</p>
+</div>
+
+{% if groups %}
+<div class="row" style="margin-bottom:.7rem"><b>Export:</b>
+  {% set qs = {'src': 'bs', 'pm': pm} if src=='bs' else {'session': sel.session, 'level': sel.level, 'mode': sel.mode or None, 'approved': sel.approved or None} %}
+  <a class="btn small" href="{{ url_for('accreditation_export', fmt='pdf', **qs) }}">PDF</a>
+  <a class="btn ghost small" href="{{ url_for('accreditation_export', fmt='docx', **qs) }}">Word</a>
+  <a class="btn ghost small" href="{{ url_for('accreditation_export', fmt='xlsx', **qs) }}">Excel</a>
+  <a class="btn small wa-b" href="{{ url_for('wa_send', k='sfr', **qs) }}">📲 WhatsApp</a></div>
+<form class="card grade-box" method="get" action="{{ url_for('accreditation_grades', fmt='pdf') }}" id="gradeform">
+  {% for k, v in qs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+  <h2 style="margin-bottom:.3rem">🎓 All Grade</h2>
+  <p class="muted" style="margin-top:0;font-size:.88rem">Lists of students by grade from {{ 'the uploaded broadsheet(s)' if src=='bs' else 'the saved results above' }} — every course starts with a grade summary; grades with nobody are left out.</p>
+  <div class="form-grid">
+    <div class="field"><label>Grade</label><select name="grade">
+      <option value="ALL">All grades (A, AB, B … F)</option>
+      {% for gr in ['A','AB','B','BC','C','CD','D','E'] %}<option value="{{ gr }}">Grade {{ gr }} only</option>{% endfor %}
+      <option value="F">F — all students who failed</option></select></div>
+    <div class="field"><label>Course</label><select name="course">
+      <option value="ALL">All courses</option>
+      {% for g in groups %}<optgroup label="{{ g.desc }}">{% set gi = loop.index0 %}{% for c in g.courses %}<option value="{{ gi }}:{{ c.code }}">{{ c.code }} — {{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}
+    </select></div>
+    <div class="field"><label>Output</label><select name="output">
+      <option value="one">One single file</option>
+      <option value="per_course">Separate files — one per course (ZIP)</option>
+      <option value="per_grade">Separate files — one per grade (ZIP)</option></select></div>
+  </div>
+  <div class="row">
+    <button class="btn green" formaction="{{ url_for('accreditation_grades', fmt='pdf') }}">PDF</button>
+    <button class="btn ghost" formaction="{{ url_for('accreditation_grades', fmt='docx') }}">Word</button>
+    <button class="btn ghost" formaction="{{ url_for('accreditation_grades', fmt='xlsx') }}">Excel</button>
+  </div>
+</form>
+{% for g in groups %}
+<div class="card">
+  <h2 style="margin-bottom:.2rem">SEMESTER: {{ g.sem }}{% if g.file %} <small class="muted" style="font-weight:600">· {{ g.file }}</small>{% endif %}</h2><p class="muted" style="margin-top:0"><b>{{ g.desc }}</b></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th class="c">S/n</th><th>Course code</th><th>Course Name</th><th class="c">Registered Student</th><th class="c">No. of Passes</th><th class="c">No. of Failures</th><th class="c">% Success</th></tr></thead>
+    <tbody>{% for c in g.courses %}<tr><td class="c">{{ loop.index }}</td><td>{% if c.id %}<a href="{{ url_for('sheet_view', sheet_id=c.id, tab='results') }}"><b>{{ c.code }}</b></a>{% else %}<b>{{ c.code }}</b>{% endif %}</td><td>{{ c.name }}</td>
+      <td class="num">{{ c.reg }}</td><td class="num">{{ c.passes }}</td><td class="num {{ 'grade-F' if c.fails }}">{{ c.fails }}</td><td class="num"><b>{{ c.pct }}</b></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p style="margin:.7rem 0 0;font-size:1.1rem"><b>OVERALL SUCCESS RATE = {{ '%.2f'|format(g.overall) }}%</b></p>
+</div>
+{% endfor %}
+{% elif src == 'bs' %}<div class="card"><p class="muted" style="margin:0">No broadsheets loaded yet — upload one or more above.</p></div>
+{% elif sessions %}<div class="card"><p class="muted" style="margin:0">No saved results for this selection.</p></div>
+{% else %}<div class="card"><p class="muted" style="margin:0">No saved results yet.</p></div>{% endif %}
+{% endblock %}

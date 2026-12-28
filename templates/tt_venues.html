@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">🏫 Venues</h1><span class="muted">lecture rooms, halls, labs and studios used on the Time Table</span>
+  <div class="spacer"></div><a class="btn ghost small" href="{{ url_for('timetable') }}">← Time Table</a></div>
+<form method="post" class="card" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid g2" style="margin-bottom:.8rem">
+    <div class="cmd cmd-export" style="grid-column:auto"><header><span class="cmd-ic">📤</span><div><h3>Upload the venue list</h3><p>Excel, CSV, Word or PDF — a column of venue names, with capacity if you have it</p></div></header>
+      <input type="file" name="file" accept=".xlsx,.xls,.csv,.docx,.pdf"></div>
+    <div class="cmd cmd-tools" style="grid-column:auto"><header><span class="cmd-ic">✍</span><div><h3>Or type them</h3><p>one per line, capacity after a comma (optional)</p></div></header>
+      <textarea name="new" rows="3" placeholder="RED BLOCK, 250&#10;LT2, 180&#10;CAD Lab, 40" style="width:100%"></textarea></div>
+  </div>
+  <p class="muted" style="font-size:.85rem;margin:0 0 .6rem">A venue already on the list is not added twice. Change a name or capacity in the table below at any time.</p>
+  <div class="table-wrap"><table class="entry"><thead><tr><th>Venue</th><th class="c">Capacity</th><th>Note</th><th class="c">In use</th><th class="c">Remove</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td><input name="name_{{ r.id }}" value="{{ r.name }}"></td><td><input name="cap_{{ r.id }}" value="{{ r.capacity or '' }}" class="num-in" style="width:5rem"></td>
+    <td><input name="note_{{ r.id }}" value="{{ r.note }}" placeholder="e.g. School of Engineering block"></td>
+    <td class="c"><input type="checkbox" name="act_{{ r.id }}" {{ 'checked' if r.active }}></td><td class="c"><input type="checkbox" name="del_{{ r.id }}"></td></tr>
+  {% else %}<tr><td colspan="5" class="muted c">No venues yet — add them above when you are ready.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="row" style="margin-top:.6rem"><button class="btn green">💾 Save / add venues</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1e3a8a,#3b82f6)">🖊</span><div><h1>{{ p.code }} — {{ p.title }}</h1>
+    <p>{{ level_text(p.cls) }} · {{ p.units }} unit{{ 's' if p.units != 1 }} · {{ p.semester }} Semester {{ p.session }} · prepared by <b>{{ p.owner_name }}</b></p></div></div>
+  <a class="al-link" href="{{ url_for('exams', session=p.session, semester=p.semester) }}">← Exam Questions</a>
+</div>
+<div class="ex-bar">
+  <span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>
+  {% if p.pages %}<span class="muted">The paper fits on <b>{{ p.pages }}</b> A4 page{{ 's' if p.pages != 1 }} at <b>{{ p.font }} pt</b>{% if p.font and p.font < 11.5 %} (font reduced to keep it within two pages){% endif %}.</span>{% endif %}
+  {% if p.orig_fmt %}<span class="orig-tag">📎 Uploaded as {{ p.orig_fmt }} · {{ (p.orig_at or '')[:16] }}</span>
+    <a class="al-link" href="{{ url_for('exam_export', pid=p.id, what='original', fmt='pdf') }}">Download the original</a>{% endif %}
+  <span class="spacer"></span>
+  {% if p.body %}
+  <span class="al-exp">Questions: <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='xlsx') }}">Excel</a></span>
+  <span class="al-exp">Marking guide: <a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='xlsx') }}">Excel</a></span>
+  {% endif %}
+</div>
+{% if p.comment and p.status in ('RETURNED','APPROVED') %}<div class="ex-comment">💬 <b>{{ p.reviewed_by }}</b> ({{ (p.reviewed_at or '')[:16] }}): {{ p.comment }}</div>{% endif %}
+{% if undo and not locked %}<form method="post" action="{{ url_for('exam_undo', pid=p.id) }}" class="ex-undo no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+  Last change: <b>{{ undo.what }}</b>. <button class="btn small ghost">↶ Undo</button></form>{% endif %}
+{% if p.status == 'SUBMITTED' and not p.copy_of %}{% if can_unsend(p, 'theory') %}<div class="flash ok"><form method="post" action="{{ url_for('unsend', kind='theory', rid=p.id) }}" style="display:inline" class="no-draft" onsubmit="return confirm('Cancel sending? The HOD has not opened it yet; it comes back to you as a Draft.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small red">↩ Cancel sending</button></form> The HOD has not opened it yet: cancel to change it and send again.</div>{% elif seen_when(p) %}<div class="flash">👁 The HOD opened it {{ seen_when(p) }}: to change it, ask the HOD to return it.</div>{% endif %}{% endif %}
+{% if locked %}<div class="flash warn">This paper has been sent to the HOD / Examiner{{ ' and approved' if p.status == 'APPROVED' }} — it cannot be changed now. You can still view and download it.</div>{% endif %}
+
+{% if p.copy_of %}<div class="flash ok fl-copy">📁 This is a <b>copy</b> kept in your Saved work — change it freely; it is not sent to the HOD / Examiner. <a href="{{ url_for('exam_files', kind='theory') }}">Open Saved work</a></div>{% endif %}
+{% if editor and p.status in ('SUBMITTED','APPROVED','RETURNED') and not p.copy_of %}
+<form method="post" class="card ex-review no-draft">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h3 style="margin:0 0 .4rem">Review</h3>
+  <textarea name="comment" rows="2" placeholder="Comment for the lecturer (required when returning)">{{ p.comment if p.status != 'APPROVED' else '' }}</textarea>
+  <div class="row" style="gap:.4rem;margin-top:.4rem">
+    <button class="pbtn" style="--c:#1B6B3A" name="action" value="approve">✓ Approve</button>
+    <button class="pbtn ghost" style="--c:#b42318" name="action" value="return" onclick="var t=this.form.comment;if(!t.value.trim()){alert('Write what should be corrected.');t.focus();return false}">↩ Return for correction</button>
+  </div>
+</form>
+{% endif %}
+
+{% if qs and not locked %}
+<div class="ex-tools">
+  <a class="pbtn ghost" style="--c:#1e3a8a" href="{{ url_for('exam_build', pid=p.id) }}">♻ Build from past papers</a>
+  <a class="pbtn ghost" style="--c:#1e3a8a" href="{{ url_for('exam_bank') }}">📚 Question bank</a>
+  <details class="card ex-reorder">
+    <summary><b>↕ Rearrange the questions</b> <small class="muted">— type the new number, e.g. 1 → 6, 2 → 7</small></summary>
+    <form method="post" action="{{ url_for('exam_reorder', pid=p.id) }}" class="no-draft">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% for q in qs %}<div class="ex-ro"><b>Q{{ q.n }}</b> → <input type="number" name="to_{{ q.n }}" min="1" max="{{ qs|length }}" value="{{ q.n }}">
+        <span>{{ (q.text or (q.parts[0].text if q.parts else ''))|truncate(90) }}</span>
+        <label class="muted"><input type="checkbox" name="drop" value="{{ q.n }}"> remove</label></div>{% endfor %}
+      <div class="row" style="gap:.5rem;margin-top:.4rem"><button class="pbtn" style="--c:#1e3a8a">Apply the new order</button>
+      <button class="pbtn ghost" style="--c:#b42318" name="clear" value="1" onclick="return confirm('Remove ALL the questions of this paper? (You can press Undo afterwards.)')">🗑 Remove all questions</button></div>
+      <small class="muted">The other questions fill the free places in their old order; the marking guide answers move too.</small>
+    </form>
+  </details>
+</div>
+{% elif not locked %}
+<div class="ex-tools"><a class="pbtn ghost" style="--c:#1e3a8a" href="{{ url_for('exam_build', pid=p.id) }}">♻ Build from past papers</a>
+  <a class="pbtn ghost" style="--c:#1e3a8a" href="{{ url_for('exam_bank') }}">📚 Question bank</a></div>
+{% endif %}
+<div class="ex-grid">
+<form method="post" enctype="multipart/form-data" class="card ex-form" id="exam-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset {{ 'disabled' if locked }} style="border:0;padding:0;margin:0">
+  <h3 style="margin-top:0">1 · The questions</h3>
+  <div class="ex-up"><b>Upload</b> a Word (.docx) or PDF question paper <input type="file" id="read-file" accept=".docx,.pdf"><input type="hidden" name="pending" value=""><div id="read-bar" class="read-bar" hidden></div>
+    <small class="muted">— the app reads the questions; the heading is made again in the department format.</small></div>
+  <p class="muted" style="font-size:.8rem;margin:.5rem 0 .3rem"><b>Or type</b> them below — one question per number, parts as (a) (b), sub-parts as (i) (ii). Marks like <code>(4 marks)</code> are optional: the app shares the marks when they are missing or do not add up.</p>
+  <div class="ex-figbar"><b>✏ Drawing / diagram:</b> <input type="file" id="fig-file" accept="image/*">
+    <button type="button" class="btn small ghost" id="fig-add">Put it where the cursor is</button>
+    <small class="muted">A photo or picture of the drawing; "[Figure 1]" marks its place in the question.</small></div>
+  <textarea name="body" rows="18" class="ex-body" placeholder="1. (a) Define the following terms:
+(i) Flexible pavement
+(ii) Rigid pavement
+(b) State three functions of a sub-base.
+2. (a) …">{{ p.body }}</textarea>
+  {% if notes %}<ul class="ex-notes">{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+
+  <details class="ex-plan" {{ 'open' if p.printed or p.answer_n or p.time_allowed or p.instruction }}>
+    <summary>Instruction, time and marks — <b>{{ pl.instruction }}</b> · {{ pl.time }} · {{ pl.each }} marks each <small class="muted">(from the rules for {{ p.units }}-unit courses; change only if needed)</small></summary>
+    <div class="ex-rrow">
+      <label>Course units <input type="number" name="units" min="1" max="4" value="{{ p.units }}"></label>
+      <label>Questions printed <input type="number" name="printed" min="1" max="15" value="{{ p.printed or '' }}" placeholder="{{ pl.printed }}"></label>
+      <label>Answer <input type="number" name="answer_n" min="1" max="15" value="{{ p.answer_n or '' }}" placeholder="{{ pl.answer }}"></label>
+      <label>Marks each <input type="number" name="each" min="1" max="100" value="{{ p.each or '' }}" placeholder="{{ pl.each }}"></label>
+      <label>Time allowed <input type="text" name="time_allowed" value="{{ p.time_allowed }}" placeholder="{{ pl.time }}"></label>
+    </div>
+    <label class="ex-full">Instruction <input type="text" name="instruction" value="{{ p.instruction }}" placeholder="{{ pl.instruction }}"></label>
+  </details>
+
+  <h3>2 · Marking guide and solutions</h3>
+  {% if not keys %}<p class="muted">Save the questions first — an answer box appears here for every part.</p>{% else %}
+  <p class="muted" style="font-size:.8rem;margin-top:0">Write the expected answer under each part. Any box left empty is printed as an outline with the marks and lines, so the marking guide is always complete.</p>
+  <details class="muted" style="font-size:.8rem;margin:0 0 .5rem"><summary>∑ Writing formulas (they print like a textbook)</summary>
+    Put each step on its own line and its marks at the end, e.g. <code>Magnitude |v| = sqrt(80^2 + (-60)^2) = 100 km/h (2 marks)</code>.
+    Type plainly: <code>sqrt(…)</code> for √, <code>x^2</code> for powers, <code>V_C</code> or <code>F_AB</code> for small letters below,
+    <code>90/6</code> for a fraction, <code>*</code> for ×, <code>=&gt;</code> for ⇒, <code>theta</code>, <code>36.87 degrees</code>, <code>Sum M_A = 0</code> for ∑.
+    The last result of the working is put in a box by itself. (LaTeX between <code>$$ … $$</code> also works.)</details>
+  <div class="ex-ans">
+  {% for k in keys %}
+    <label class="ex-a"><span><b>{{ E.key_label(k) }}</b> <small>{{ E.mk(E.key_marks(qs, k)) }}</small></span>
+      <textarea name="ans_{{ k }}" rows="2">{{ ans.get(k, '') }}</textarea></label>
+  {% endfor %}
+  </div>{% endif %}
+
+  <div class="row ex-actions">
+    <button class="pbtn" style="--c:#1e3a8a" name="action" value="save">💾 Save</button>
+    {% if mine and not locked and p.status not in ('APPROVED','PAST') and not p.copy_of %}
+    <button class="pbtn" style="--c:#1B6B3A" name="action" value="submit" onclick="if(!this.form.body.value.trim()){alert('Type or upload the questions first.');return false}return confirm('Send the question paper and marking guide to the HOD / Examiner / Admin? You cannot change it after sending unless it is returned.')">📨 Submit to HOD / Examiner</button>
+    {% endif %}
+  </div>
+  </fieldset>
+</form>
+
+{% if keys and (mine or editor) and p.status not in ('SUBMITTED', 'APPROVED') and feat('materials') %}{% set cm = course_mats(p.code, p.owner_id) %}
+<form method="post" action="{{ url_for('mat_fill_guide', pid=p.id) }}" class="card ex-fill no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <b>✍ Fill the marking guide from the notes</b>
+  {% if cm %}<div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.4rem;align-items:center">
+    <select name="mid"><option value="">All my notes of {{ p.code }} ({{ cm|length }})</option>{% for m_ in cm %}<option value="{{ m_.id }}">{{ m_.title }}</option>{% endfor %}</select>
+    <label class="chk"><input type="checkbox" name="redo" value="1"> also replace answers already written</label>
+    <button class="btn gold" onclick="return confirm('Save your changes first. Fill the empty answers of the marking guide from the notes now?')">✍ Fill from the notes</button></div>
+  <p class="muted" style="font-size:.8rem;margin:.4rem 0 0">Every empty answer is found in the uploaded notes of {{ p.code }} — definitions, lists, explanations, and calculations from the worked examples. Anything the notes do not cover stays empty and is listed for you.</p>
+  {% else %}<p class="muted" style="margin:.3rem 0 0">Upload the notes of {{ p.code }} first (Live class → 📚 Materials) — then the marking guide can be filled from them.</p>{% endif %}
+</form>{% endif %}
+
+<div class="card ex-prev">
+  <h3 style="margin-top:0">Preview <small class="muted">— as it will print</small></h3>
+  <div id="xp-wrap">{% if p.body %}{% include "_exam_preview.html" %}{% else %}<div class="al-empty">The preview appears here as you type — before you save.</div>{% endif %}</div>
+  {% if p.body %}<p class="muted" style="font-size:.78rem;margin:.5rem 0 0">Open the exact print (saved version): <a href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf', view=1) }}" target="_blank">question paper (PDF)</a> ·
+    <a href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='pdf', view=1) }}" target="_blank">marking guide (PDF)</a></p>{% endif %}
+</div>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('exam-form'), wrap = document.getElementById('xp-wrap');
+  if (!wrap) return;
+  // tabs of the preview (they are replaced as you type, so listen on the wrapper)
+  wrap.addEventListener('click', function (e) {
+    var a = e.target.closest('.xp-tabs a'); if (!a) return; e.preventDefault();
+    wrap.querySelectorAll('.xp-tabs a').forEach(function (b) { b.classList.toggle('on', b === a); });
+    wrap.querySelectorAll('.xp-sheet').forEach(function (x) { x.hidden = x.dataset.x !== a.dataset.x; });
+    wrap.dataset.tab = a.dataset.x;
+  });
+  if (!form || form.querySelector('fieldset[disabled]')) return;
+  var timer = null, busy = false, again = false;
+  function live() {
+    if (busy) { again = true; return; }
+    busy = true;
+    var fd = new FormData(form); fd.delete('file');
+    fetch('{{ url_for("exam_live", pid=p.id) }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (h) {
+        if (h) {
+          var tab = wrap.dataset.tab, top = wrap.scrollTop;
+          wrap.innerHTML = h;
+          if (tab) { var t = wrap.querySelector('.xp-tabs a[data-x="' + tab + '"]'); if (t) t.click(); }
+          wrap.scrollTop = top;
+        }
+      }).catch(function () {}).then(function () { busy = false; if (again) { again = false; live(); } });
+  }
+  form.addEventListener('input', function (e) { if (e.target.type === 'file') return; clearTimeout(timer); timer = setTimeout(live, 700); });
+  // an uploaded paper: read it into the box and the preview — saved only when Save is pressed
+  var rf = document.getElementById('read-file');
+  if (rf) rf.addEventListener('change', function () {
+    if (!rf.files.length) return;
+    var fd = new FormData(); fd.append('file', rf.files[0]); fd.append('csrf', form.querySelector('input[name=csrf]').value);
+    var bar = document.getElementById('read-bar');
+    bar.hidden = false; bar.innerHTML = '⏳ Reading ' + rf.files[0].name + ' …';
+    fetch('{{ url_for("exam_read", pid=p.id) }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { bar.innerHTML = '⚠ ' + (j.error || 'Could not read the file.'); return; }
+        var body = form.querySelector('textarea[name=body]');
+        body.value = j.body; form.querySelector('input[name=pending]').value = '1';
+        bar.innerHTML = '👁 <b>' + j.name + '</b> was read' + (j.figs ? ' (' + j.figs + ' drawing' + (j.figs > 1 ? 's' : '') + ')' : '') +
+          ' — check the questions and the preview. <b>Nothing is saved yet</b>: press 💾 Save to keep it.';
+        body.dispatchEvent(new Event('input', { bubbles: true }));
+        var pv = document.getElementById('xp-wrap'); if (pv) pv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).catch(function () { bar.innerHTML = '⚠ Could not read the file.'; });
+  });
+  // a drawing: upload the picture, put "[Figure n]" where the cursor is
+  var add = document.getElementById('fig-add'), file = document.getElementById('fig-file'), body = form.querySelector('textarea[name=body]');
+  if (add && file && body) add.addEventListener('click', function () {
+    if (!file.files.length) { alert('Choose the picture of the drawing first.'); return; }
+    var fd = new FormData(); fd.append('figure', file.files[0]); fd.append('ajax', '1');
+    fd.append('csrf', form.querySelector('input[name=csrf]').value);
+    fetch('{{ url_for("exam_figure", pid=p.id) }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { alert(j.error || 'Could not add the drawing.'); return; }
+        var at = body.selectionStart || body.value.length, v = body.value;
+        var ins = (at && v[at - 1] !== '\n' ? '\n' : '') + j.marker + '\n';
+        body.value = v.slice(0, at) + ins + v.slice(at);
+        body.selectionStart = body.selectionEnd = at + ins.length; body.focus();
+        file.value = ''; body.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  });
+})();
+</script>
+{% endblock %}

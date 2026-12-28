@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ 'Edit course information' if sheet else 'New result sheet' }}</h1>
+{% if not sheet %}
+<nav class="tabs">
+  <a class="on">1. Import Data</a>
+  <a class="off" title="Opens after Step 1">2. Formula &amp; Percentages</a>
+  <a class="off" title="Opens after Step 2">3. Results Table</a>
+</nav>
+{% endif %}
+<form class="{{ 'tab-body' if not sheet else 'card' }}" method="post" enctype="multipart/form-data" style="max-width:1100px" id="cform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+
+  {% if not sheet %}
+  <div class="sec-line" style="margin-top:0">How will you give your results?</div>
+  <div class="kind-pick">
+    <label class="kp"><input type="radio" name="kind" value="raw" checked><span><b>🧮 Raw PBT scores</b><small>upload Matric | Name | PBT — the app works out CA / TEST / CBT with the formula</small></span></label>
+    <label class="kp"><input type="radio" name="kind" value="finished"><span><b>📎 My finished result</b><small>PDF, Word or Excel with CA / TEST / CBT / PBT — rebuilt exactly like a result made in the app; your original file is kept</small></span></label>
+    <label class="kp"><input type="radio" name="kind" value="pbt"><span><b>✍ Type PBT only</b><small>the class is listed from the Student Register — you type only the PBT; the formula works out CA / TEST / CBT, like an imported file</small></span></label>
+    <label class="kp"><input type="radio" name="kind" value="type"><span><b>⌨ Type everything</b><small>the class is listed from the Student Register — you type CA / TEST / CBT / PBT; the TOTAL works itself out</small></span></label>
+  </div>
+  <label class="kp-carry" id="carrybox" style="margin:-.3rem 0 .8rem"><input type="checkbox" name="carry" checked> also list the carry-over students who still owe this course</label>
+  <div id="filebox">
+  <div class="sec-line">Step 1 — Choose your score sheet / student file</div>
+  <div class="box-blue">
+    Choose the Excel, Word, PDF or CSV file. <b>All the Course Information is read automatically from its heading</b>
+    (institution, department, programme/level, semester, full/part time, session, course code and title);
+    anything not written in the heading is worked out from the matric numbers and the course code.
+    The table needs Matric No. | Student Name | PBT score (Attendance optional).
+  </div>
+  <div class="row" style="margin:.7rem 0">
+    <label class="btn green-dk file-btn">📂 Choose file (Excel / Word / PDF / CSV)<input type="file" name="file" id="file" accept=".xlsx,.xlsm,.csv,.docx,.pdf"></label>
+    <span class="muted" id="fname" style="font-style:italic">No file chosen</span>
+  </div>
+  <div id="detect-msg" class="flash" style="display:none"></div>
+  </div>
+  <script>(function(){var b=document.getElementById('filebox');function go(){var k=(document.querySelector('input[name=kind]:checked')||{}).value;var t=k==='type'||k==='pbt';b.style.display=t?'none':'';document.getElementById('carrybox').style.display=t?'':'none';document.querySelectorAll('.kp').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked);});}
+    document.querySelectorAll('input[name=kind]').forEach(function(r){r.addEventListener('change',go);});go();})();</script>
+  {% endif %}
+
+  {% if not sheet and my_courses %}
+  <div class="box-green" style="margin:.6rem 0">⭐ <b>My allocated courses:</b>
+    <select id="mycourse" style="width:auto;margin-left:.4rem"><option value="">— pick one to fill the course information —</option>
+      {% for m in my_courses %}<option value="{{ loop.index0 }}">{{ m.code }} — {{ m.title }} ({{ m.cls }}, {{ m.semester }} {{ m.session }})</option>{% endfor %}</select></div>
+  <script>window.MYC={{ my_courses|tojson }};</script>
+  {% endif %}
+  <div class="sec-line">Course Information {% if not sheet %}<small class="muted" style="font-weight:600">(filled automatically — check and correct if needed)</small>{% endif %}</div>
+  <div class="form-grid">
+    <div class="field"><label>Institution</label><input type="text" name="institution" value="{{ v.institution }}"></div>
+    <div class="field"><label>Department</label><input type="text" name="department" value="{{ v.department }}"></div>
+    <div class="field"><label>Programme / Level *</label>
+      <input type="text" name="level" list="levels" value="{{ v.level }}" placeholder="e.g. HND II">
+      <datalist id="levels">{% for x in levels %}<option value="{{ x }}">{% endfor %}</datalist></div>
+  </div>
+  <div class="form-grid">
+    <div class="field"><label>Session *</label><input type="text" name="session" value="{{ v.session }}" placeholder="e.g. 2025/2026"></div>
+    <div class="field"><label>Course Code *</label><input type="text" name="course_code" value="{{ v.course_code }}" placeholder="e.g. CEC 413" list="curcodes" autocomplete="off">
+      <datalist id="curcodes"></datalist><small class="muted" id="curhint" style="display:none"></small></div>
+    <div class="field"><label>Course Title</label><input type="text" name="course_title" value="{{ v.course_title }}" placeholder="e.g. Highway Engineering"></div>
+  </div>
+  <div class="form-grid">
+    <div class="field"><label>Semester</label>
+      <select name="semester">{% for x in semesters %}<option value="{{ x }}" {{ 'selected' if v.semester==x }}>{{ x|upper }} SEMESTER</option>{% endfor %}</select></div>
+    <div class="field"><label>Credit units</label><input type="number" name="units" min="0" max="12" value="{{ v.units }}"></div>
+    <div class="field"><label>Mode</label>
+      <select name="programme">
+        {% for x in ['', 'Full Time', 'Part Time'] %}<option value="{{ x }}" {{ 'selected' if (v.programme or '')|lower == x|lower }}>{{ x or '(not stated)' }}</option>{% endfor %}
+      </select></div>
+  </div>
+  <p class="muted" style="font-size:.85rem">Green boxes were read from the file; yellow boxes still need checking.</p>
+  <div class="row">
+    <button class="btn green" type="submit">{{ 'Save' if sheet else 'Create sheet & continue →' }}</button>
+    <a class="btn ghost" href="{{ url_for('sheet_view', sheet_id=sheet.id, tab='formula') if sheet else url_for('dashboard') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>window.CUR={{ (cur_courses or [])|tojson }};
+(function(){ var f=document.getElementById('cform'); if(!f||!window.CUR.length) return;
+  var code=f.elements.course_code, lv=f.elements.level, sem=f.elements.semester, dl=document.getElementById('curcodes'), hint=document.getElementById('curhint');
+  function nc(x){ return (x||'').toUpperCase().replace(/\s+/g,''); }
+  function list(){ var L=lv.value.trim().toUpperCase(), S=sem.value; dl.innerHTML='';
+    window.CUR.filter(function(c){ return (!L||c.level.toUpperCase()===L)&&(!S||c.semester===S); })
+      .forEach(function(c){ var o=document.createElement('option'); o.value=c.code; o.label=c.title+' · '+c.level+' '+c.semester+' · '+c.units+' units'; dl.appendChild(o); }); }
+  function fill(){ var L=lv.value.trim().toUpperCase(), k=nc(code.value);
+    var hits=window.CUR.filter(function(c){ return nc(c.code)===k; });
+    var c=hits.filter(function(x){ return x.level.toUpperCase()===L && x.semester===sem.value; })[0] || hits.filter(function(x){ return x.level.toUpperCase()===L; })[0] || (hits.length===1?hits[0]:null);
+    if(!c){ hint.style.display='none'; return; }
+    f.elements.course_title.value=c.title; if(c.units!=null) f.elements.units.value=c.units;
+    if(!lv.value.trim()) lv.value=c.level; if(c.semester) sem.value=c.semester;
+    hint.textContent='📚 from the curriculum: '+c.level+' · '+c.semester+' Semester · '+c.units+' unit(s)'; hint.style.display='block'; }
+  lv.addEventListener('change',list); sem.addEventListener('change',list); code.addEventListener('change',fill); code.addEventListener('input',function(){ if(window.CUR.some(function(c){return nc(c.code)===nc(code.value);})) fill(); });
+  list(); })();
+</script>
+<script>
+(function(){ var s=document.getElementById('mycourse'); if(!s||!window.MYC) return;
+  s.addEventListener('change',function(){ var m=window.MYC[s.value]; if(!m) return; var f=document.getElementById('cform');
+    var map={course_code:m.code, course_title:m.title, level:m.level, session:m.session, units:m.units, semester:m.semester};
+    Object.keys(map).forEach(function(k){ var el=f.elements[k]; if(el&&map[k]!=null&&map[k]!=='') el.value=map[k]; }); }); })();
+</script>
+<script>
+(function(){
+  var form=document.getElementById('cform'), file=document.getElementById('file'); if(!file) return;
+  var msg=document.getElementById('detect-msg');
+  var LABELS={institution:'Institution',department:'Department',level:'Programme/Level',session:'Session',course_code:'Course Code',
+              course_title:'Course Title',semester:'Semester',units:'Credit units',programme:'Mode'};
+  function setField(name,val){
+    var el=form.elements[name]; if(!el) return;
+    if(el.tagName==='SELECT'){
+      var want=String(val).toLowerCase();
+      for(var i=0;i<el.options.length;i++){ if(el.options[i].value.toLowerCase()===want){ el.selectedIndex=i; } }
+    } else el.value=val;
+  }
+  file.addEventListener('change',function(){
+    document.getElementById('fname').textContent=file.files[0]?file.files[0].name:'No file chosen';
+    if(!file.files[0]) return;
+    var fd=new FormData(); fd.append('csrf',form.elements.csrf.value); fd.append('file',file.files[0]);
+    msg.style.display=''; msg.className='flash warn'; msg.textContent='Reading the heading of '+file.files[0].name+'…';
+    fetch('{{ url_for("sheet_detect") }}',{method:'POST',body:fd,credentials:'same-origin'})
+      .then(function(r){return r.json();}).then(function(d){
+        if(!d.ok){ msg.className='flash error'; msg.textContent='Could not read the file: '+(d.error||'unknown error'); return; }
+        Object.keys(LABELS).forEach(function(k){ var el=form.elements[k]; if(el){ el.classList.remove('auto','need'); } });
+        var got=[], from={};
+        Object.keys(d.info).forEach(function(k){ setField(k,d.info[k]); var el=form.elements[k]; if(el) el.classList.add('auto'); got.push(LABELS[k]||k); from[k]=d.src[k]; });
+        var missing=Object.keys(LABELS).filter(function(k){ return !(k in d.info); });
+        missing.forEach(function(k){ var el=form.elements[k]; if(el) el.classList.add('need'); });
+        var extra=Object.keys(from).filter(function(k){return from[k]!=='heading';}).map(function(k){ return LABELS[k]+' (from '+from[k]+')'; });
+        msg.className='flash '+(missing.length?'warn':'ok');
+        msg.innerHTML='Filled automatically: <b>'+got.join(', ')+'</b>.'+(extra.length?'<br>Worked out: '+extra.join(', ')+'.':'')+
+          (missing.length?'<br>Please check: <b>'+missing.map(function(k){return LABELS[k];}).join(', ')+'</b>.':' Everything was found — press Create.');
+      }).catch(function(){ msg.className='flash error'; msg.textContent='Could not reach the server to read the file.'; });
+  });
+})();
+</script>
+{% endblock %}

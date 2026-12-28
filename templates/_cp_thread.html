@@ -1,0 +1,4 @@
+<div class="cp-thread">
+  <div class="cp-msg student"><b>{{ c.name }}</b> <small>{{ c.created_at[:16] }}</small><p>{{ c.reason }}</p></div>
+  {% for m in msgs %}<div class="cp-msg {{ m.who }}"><b>{{ m.name }}</b> <small>{{ m.at[:16] }}</small><p>{{ m.body }}</p></div>{% endfor %}
+</div>

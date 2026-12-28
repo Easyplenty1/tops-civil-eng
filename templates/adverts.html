@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#124d29,#e2b100)">📢</span><div><h1>Adverts</h1>
+    <p>Sliding text on the sign-in page and staff pages, and a card on the student portal. Only you (the Admin) see this page.</p></div></div>
+</div>
+
+<form class="card no-draft" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="settings">
+  <h2 style="margin-top:0">Settings</h2>
+  <div class="form-grid">
+    <label class="chk" style="align-self:end"><input type="checkbox" name="ads_on" {{ 'checked' if ads_on }}> <b>Show adverts</b> (switch off to hide all)</label>
+    <div class="field"><label>WhatsApp / phone number</label><input name="ads_phone" value="{{ phone }}"></div>
+    <div class="field"><label>Short line under "Powered by" (staff menu)</label><input name="ads_menu" value="{{ menu }}" maxlength="60" placeholder="leave empty for none"></div>
+  </div>
+  <button class="btn green">Save settings</button>
+</form>
+
+<form class="card no-draft" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+  <h2 style="margin-top:0">＋ New advert</h2>
+  <div class="field"><label>Advert</label><input name="text" maxlength="160" placeholder="e.g. 🛒 Need a supermarket app? Contact Easyplenty" required></div>
+  <div class="row" style="gap:1rem;flex-wrap:wrap;align-items:center">
+    {% for k, v in PLACES.items() %}<label class="chk"><input type="checkbox" name="p_{{ k }}" checked> {{ v }}</label>{% endfor %}
+    <label>From <input type="date" name="start_on"></label><label>To <input type="date" name="end_on"></label>
+    <button class="btn green">Add advert</button>
+  </div>
+  <small class="muted">The WhatsApp number is added at the end of the sliding text by itself; the student card has WhatsApp and Call buttons.</small>
+</form>
+
+<form class="card no-draft" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+  <h2 style="margin-top:0">Adverts ({{ rows|length }})</h2>
+  {% if not rows %}<p class="muted">No adverts yet.</p>{% endif %}
+  <div class="table-wrap"><table class="al-t ad-t"><thead><tr><th class="c">On</th><th>Advert</th>{% for k, v in PLACES.items() %}<th class="c">{{ v }}</th>{% endfor %}<th>From</th><th>To</th><th class="c">Delete</th></tr></thead><tbody>
+  {% for r in rows %}{% set expired = r.end_on and r.end_on < today %}<tr class="{{ 'ad-off' if not r.active or expired }}">
+    <td class="c"><input type="checkbox" name="on_{{ r.id }}" {{ 'checked' if r.active }}></td>
+    <td><input name="text_{{ r.id }}" value="{{ r.text }}" maxlength="160" style="width:100%;min-width:16rem">{% if expired %}<small class="muted">ended</small>{% endif %}</td>
+    {% for k in PLACES %}<td class="c"><input type="checkbox" name="p_{{ k }}_{{ r.id }}" {{ 'checked' if k in r.pl }}></td>{% endfor %}
+    <td><input type="date" name="start_{{ r.id }}" value="{{ r.start_on }}"></td><td><input type="date" name="end_{{ r.id }}" value="{{ r.end_on }}"></td>
+    <td class="c"><input type="checkbox" name="del_{{ r.id }}" title="Tick, then Save, to delete"></td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  {% if rows %}<button class="btn green" style="margin-top:.6rem">Save changes</button>{% endif %}
+</form>
+<p class="muted" style="font-size:.8rem">Adverts never show on Exam Questions, CBT, result sheets, broadsheets, the Detail Result Sheet or anything printed or downloaded.</p>
+{% endblock %}

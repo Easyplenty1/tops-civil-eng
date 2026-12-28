@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">🔑 AI keys of the staff</h1></div>
+<div class="card">
+  <p style="margin-top:0"><b>{{ n_ok }}</b> of {{ rows|length }} staff have their own working AI key. Each person adds his own in My account; the keys are never shown here.</p>
+  {% if can_switch %}
+  <form method="post" class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="chk"><input type="checkbox" name="backup" {{ 'checked' if backup }}> <b>Department key as backup</b>: staff without their own key (or whose daily limit is finished) use the department's key</label>
+    <button class="btn small green">💾 Save</button></form>
+  {% if not dept_ready %}<p class="small muted" style="margin-bottom:0">The department has no AI key at the moment, so only staff with their own key can use the AI.</p>{% endif %}
+  {% else %}<p class="small" style="margin-bottom:0">Department key as backup: <b>{{ 'on' if backup else 'off' }}</b></p>{% endif %}
+</div>
+<div class="card">
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Name</th><th>Role</th><th>Own key</th><th>Status</th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ ROLES.get(r.role, r.role) }}</td><td>{{ r.provider if r.has else '' }}</td>
+    <td>{% if r.ok_at %}<span class="pill APPROVED">✔ Works</span>{% elif r.has %}<span class="pill LATE" title="{{ r.error }}">⚠ Not working</span>{% else %}<span class="muted">No own key</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

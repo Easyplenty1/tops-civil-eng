@@ -1,0 +1,17 @@
+{
+  "name": "TOPS CIVIL ENG APP",
+  "short_name": "TOPS CIVIL ENG",
+  "description": "Prepare results, practicals and requests on your phone, even offline; they are sent when the phone reaches the department PC.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7f5",
+  "theme_color": "#173b26",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "mask-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head">
+  <h1>Welcome, {{ me.full_name }}</h1>
+  <div class="spacer"></div>
+  <a class="btn" href="{{ url_for('sheet_new') }}">+ New result sheet</a>
+</div>
+
+{% if feat('deadlines') %}{% set dd = my_due() %}{% if dd %}
+<div class="due-box {{ 'late' if dd.days is not none and dd.days < 0 and dd.left }}"><span class="due-ic">📅</span>
+  <div><b>Results of {{ dd.sem }} semester {{ dd.ses }} are due {{ dd.due|nice_date }}</b>
+    {% if dd.days is not none and dd.left %}<small class="muted">· {% if dd.days > 1 %}{{ dd.days }} days left{% elif dd.days == 1 %}tomorrow{% elif dd.days == 0 %}today{% else %}{{ -dd.days }} day(s) late{% endif %}</small>{% endif %}
+    <br><small>{% if dd.left %}Not sent yet: <b>{{ dd.left|join(', ') }}</b>{% else %}✅ All your courses are sent. Thank you.{% endif %}</small></div></div>
+{% endif %}{% endif %}
+{% include '_prac_card.html' %}
+{% if not personal %}{% set rq = my_requests() %}{% for r in rq[:4] %}<div class="flash warn">📨 <b>{{ r.title }}</b>{% if r.due %} (by {{ r.due }}){% endif %}. <a href="{{ url_for('req_view', rid=r.id) }}">Answer it ›</a></div>{% endfor %}
+{% if not my_whatsapp() %}<form method="post" action="{{ url_for('wa_me') }}" class="card row wa-ask" style="gap:.5rem;flex-wrap:wrap;align-items:center"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ url_for('dashboard') }}">
+  <span style="flex:1;min-width:14rem">📲 <b>Add your WhatsApp number</b> so reminders from the department open your chat directly.</span>
+  <input name="whatsapp" placeholder="0803 123 4567" inputmode="tel" style="width:11rem"><button class="btn small green">Save</button></form>{% endif %}{% endif %}
+{% if not me.sec_q %}
+<div class="flash warn">🔐 Set your <b>security question</b> so you can reset your password yourself if you ever forget it. <a href="{{ url_for('account') }}#sec">Set it now</a>.</div>
+{% endif %}
+{% if need_sig %}
+<div class="flash warn">You have not uploaded your signature yet. It is needed to submit{% if is_reviewer %} or approve{% endif %} results. <a href="{{ url_for('account') }}">Upload it now</a>.</div>
+{% endif %}
+
+{% set ld = link_doubts() %}{% if ld %}<div class="flash warn">👥 <b>{{ ld|length }} name(s) on the Lecturers list fit more than one account</b> — {% for d in ld[:4] %}“{{ d.name }}”{{ ', ' if not loop.last }}{% endfor %}. Please choose who each one is, so those lecturers see their own courses. <a href="{{ url_for('staff_page') }}#decide">Decide now ›</a></div>{% endif %}
+{% set mp = my_course_plans() %}{% if mp %}<div class="card mp-card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><b>📋 Week-by-week plan of my courses</b><a class="small" href="{{ url_for('cur_plans') }}">What the status means ›</a></div>
+  <div class="mp-list">{% for c in mp %}<a href="{{ url_for('cur_plan', code=c.code) }}" class="mp {{ 'ok' if c.status in ('ok', 'pdf') else ('wait' if c.status == 'draft' else 'miss') }}" title="{{ c.title }}"><b>{{ c.code }}</b> {% if c.status == 'pdf' %}✔ NBTE{{ (' as ' ~ c['as']) if c['as'] }}{% elif c.status == 'ok' %}✔ Saved{% elif c.status == 'draft' %}⚠ Check it{% else %}✗ Missing: open it{% endif %}</a>{% endfor %}</div>
+  {% if mp|selectattr('status', 'in', ['', 'draft'])|list %}<p class="small muted" style="margin:.4rem 0 0">A course marked ✗ or ⚠ gives weaker ✨ AI questions and 📘 lecture notes: open it to link it to the NBTE curriculum, upload its curriculum, or let the AI help.</p>{% endif %}</div>{% endif %}
+{% set ap = also_prac_list() %}{% if ap %}<div class="flash warn">🔧 <b>You also take the practical</b> of {% for a in ap[:8] %}<b>{{ a.code }}</b> ({{ a.cls|replace(' Civil','') }}){{ ', ' if not loop.last }}{% endfor %} — no separate practical lecturer was allocated. <a href="{{ url_for('allocation', view='mine') }}">My courses ›</a></div>{% endif %}
+{% if approved_new %}
+<div class="appr-note">
+  <div class="appr-ic">🎉</div>
+  <div class="appr-body"><b>{{ approved_new|length }} of your result{{ 's' if approved_new|length > 1 }} {{ 'have' if approved_new|length > 1 else 'has' }} been approved</b>
+    <ul>{% for a in approved_new %}<li><a href="{{ url_for('sheet_view', sheet_id=a.id) }}"><b>{{ a.course_code }}</b> {{ a.course_title }}</a> · {{ a.level }} · {{ a.semester }} {{ a.session }} — approved by {{ a.reviewer_name or '—' }}{% if a.reviewed_at %} on {{ a.reviewed_at|nicedate }}{% endif %}</li>{% endfor %}</ul>
+    <small>🔒 An approved result is locked — it can no longer be changed. It stays in <a href="{{ url_for('saved_work') }}">📂 Load Saved Work</a>, where you can print or export it any time.</small></div>
+  <form method="post" action="{{ url_for('approvals_seen') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost">Got it</button></form>
+</div>
+{% endif %}
+
+<div class="grid g4" style="margin-bottom:1rem">
+  {# v5.4: every count opens its list #}
+  <a class="stat stat-go" href="{{ url_for('saved_work') }}"><b>{{ sheets|length }}</b><span>My sheets ›</span></a>
+  <a class="stat gold stat-go" href="{{ url_for('saved_work', st='draft') }}"><b>{{ counts.DRAFT + counts.RETURNED }}</b><span>Drafts ›</span></a>
+  <a class="stat blue stat-go" href="{{ url_for('saved_work', st='sent') }}"><b>{{ counts.APPROVED + counts.SUBMITTED }}</b><span>Sent to HOD ›</span></a>
+  <a class="stat stat-go" href="{{ url_for('saved_work', st='replaced') }}"><b>{{ counts.get('REPLACED', 0) }}</b><span>Replaced (older copies) ›</span></a>
+</div>
+
+{% if overview is not none %}
+<div class="card">
+  <div class="card-head"><h2>{{ 'My results' if personal else 'Department overview' }}</h2><div class="spacer"></div>
+    {% if not personal %}<a class="btn small green" href="{{ url_for('collation') }}">Open results collation</a>{% endif %}</div>
+  <div class="row">
+      <a class="pill DRAFT pill-go" href="{{ url_for('inbox', show='draft') }}">Draft: {{ overview.get('DRAFT', 0) + overview.get('RETURNED', 0) }} ›</a>
+      <a class="pill APPROVED pill-go" href="{{ url_for('collation') }}">Sent to HOD: {{ overview.get('APPROVED', 0) + overview.get('SUBMITTED', 0) }} ›</a>
+      <a class="pill REPLACED pill-go" href="{{ url_for('inbox', show='replaced') }}">Replaced: {{ overview.get('REPLACED', 0) }} ›</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>My result sheets</h2></div>
+  {% if sheets %}
+  <ul class="list">
+    {% for s in sheets %}
+    <li>
+      <div class="grow">
+        <b>{{ s.course_code }}</b> {{ s.course_title }}<br>
+        <small>{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.semester }} semester · {{ s.session }} · {{ s.n }} students</small>
+        {% if s.status == 'RETURNED' and s.note %}<br><small style="color:var(--red)">HOD note: {{ s.note }}</small>{% endif %}
+      </div>
+      <span class="pill {{ s.status }}">{{ STATUS_LABEL[s.status] }}</span>
+      <a class="btn small green" href="{{ url_for('sheet_view', sheet_id=s.id) }}">Open</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No result sheets yet. Start one with <b>New result sheet</b>, then type scores or import an Excel file.</p>
+  {% endif %}
+</div>
+
+{% if not personal %}<div class="card net">
+  <h2>Open this app on other phones and PCs</h2>
+  <p class="muted" style="margin:.2rem 0 .6rem">Connect the device to the same WiFi, LAN or hotspot as the host PC, then type this address in the browser:</p>
+  {% for ip in ips %}<div><code>http://{{ ip }}:{{ port }}</code></div>{% else %}
+  <div><code>No network found on the host PC</code></div>{% endfor %}
+</div>{% endif %}
+{% endblock %}

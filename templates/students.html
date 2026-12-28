@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Students · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic">🎓</span><div><h1>Students</h1><p>student portal — details, passports, documents, changes, passwords and released results</p></div></div>
+</div>
+<nav class="tabs">
+  <a href="?tab=changes" class="{{ 'on' if tab=='changes' }}">🔔 Changes{% if n_unseen %} <span class="count">{{ n_unseen }}</span>{% endif %}</a>
+  <a href="?tab=records" class="{{ 'on' if tab=='records' }}">👥 Records ({{ studs|length }})</a>
+  <a href="?tab=release" class="{{ 'on' if tab=='release' }}">📢 Release results</a>
+</nav>
+<div class="tab-body">
+{% if tab == 'changes' %}
+  <div class="row" style="margin-bottom:.6rem;gap:.6rem"><span class="muted">{{ n_pending }} waiting for you · {{ n_unseen }} not seen yet</span><span class="spacer"></span>
+    <span class="al-exp">Export the changes: <a class="fbtn pdf" href="{{ url_for('students_export', fmt='pdf', what='changes') }}">PDF</a>
+      <a class="fbtn word" href="{{ url_for('students_export', fmt='docx', what='changes') }}">Word</a>
+      <a class="fbtn xls" href="{{ url_for('students_export', fmt='xlsx', what='changes') }}">Excel</a></span>
+    <form method="post" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="changes"><button class="btn small ghost" name="action" value="seen">✓ Mark all seen</button></form></div>
+  <div class="table-wrap"><table class="al-t">
+    <thead><tr><th>When</th><th>Student</th><th>What</th><th>Old</th><th>New</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for c in changes %}<tr class="{{ 'unseen' if not c.seen }}">
+      <td class="nowrap">{{ c.at[:16] }}</td><td><a href="?tab=records&m={{ c.matric }}"><b>{{ c.matric }}</b></a><br><small>{{ names.get(c.matric, '') }}</small></td>
+      <td>{{ label.get(c.field, c.field) }}</td><td>{{ c.old }}</td><td><b>{{ c.new }}</b></td>
+      <td><span class="pill {{ 'SUBMITTED' if c.status in ('PENDING','REQUEST') else ('RETURNED' if c.status=='REJECTED' else 'APPROVED') }}">{{ {'PENDING':'Needs approval','REQUEST':'Reset requested','DONE':'Saved','APPROVED':'Approved','REJECTED':'Rejected'}.get(c.status, c.status) }}</span>{% if c.decided_by %}<br><small class="muted">{{ c.decided_by }}</small>{% endif %}</td>
+      <td class="nowrap">{% if c.status == 'PENDING' %}<form method="post" style="margin:0;display:flex;gap:.3rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cid" value="{{ c.id }}"><input type="hidden" name="tab" value="changes">
+          <button class="pbtn mini" style="--c:#1B6B3A" name="action" value="approve">Approve</button><button class="pbtn mini ghost" style="--c:#b91c1c" name="action" value="reject">Reject</button></form>
+        {% elif c.status == 'REQUEST' %}<form method="post" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="matric" value="{{ c.matric }}"><input type="hidden" name="tab" value="changes">
+          <button class="pbtn mini" style="--c:#b45309" name="action" value="reset" onclick="return confirm('Reset {{ c.matric }}\'s password to 123?')">Reset to 123</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted c">No changes yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% elif tab == 'records' %}
+  {% if one %}
+  <div class="card stu-one">
+    <div class="stu-photo big">{% if one.passport %}<img src="{{ url_for('student_passport_img', matric=one.matric) }}" alt="passport">{% else %}<span>📷</span>{% endif %}</div>
+    <div style="flex:1;min-width:260px"><h2 style="margin:0">{{ one.shown }}</h2><p class="muted" style="margin:.2rem 0 .6rem"><b>{{ one.matric }}</b> · register name: {{ one.name or '—' }}{% if one.auth and one.auth.last_login %} · last signed in {{ one.auth.last_login[:16] }}{% endif %}</p>
+      <div class="kv-grid">{% for k, lab, a in fields %}<div><small>{{ lab }}</small><b>{{ one.profile.get(k) or '—' }}</b></div>{% endfor %}</div>
+      <h4>Documents</h4>{% for d in one.doclist %}<a class="al-link" href="{{ url_for('student_doc', did=d.id) }}" target="_blank">📄 {{ d.kind }}</a> {% else %}<span class="muted">none</span>{% endfor %}
+      <div class="row" style="gap:.5rem;margin-top:.8rem">
+        <form method="post" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="matric" value="{{ one.matric }}"><input type="hidden" name="tab" value="records"><button class="btn small" name="action" value="reset" onclick="return confirm('Reset this student\'s password to 123?')">🔑 Reset password to 123</button></form>
+        <form method="post" action="{{ url_for('student_delete_files', matric=one.matric) }}" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost" onclick="return confirm('Delete this student\'s passport and all uploaded documents?')">🗑 Delete passport &amp; documents</button></form>
+        <a class="btn small ghost" href="?tab=records">← All students</a></div>
+      <h4>History</h4><ul class="muted" style="font-size:.85rem">{% for c in one.history %}<li>{{ c.at[:16] }} — {{ label.get(c.field, c.field) }}: {{ c.old or '—' }} → <b>{{ c.new }}</b> ({{ c.status|lower }})</li>{% else %}<li>no changes</li>{% endfor %}</ul></div>
+  </div>
+  {% else %}
+  <form class="row" method="get" style="margin-bottom:.6rem;gap:.5rem"><input type="hidden" name="tab" value="records"><input name="q" value="{{ q }}" placeholder="Find a matric number or name…" style="max-width:280px"><button class="btn small">Find</button>
+    <span class="spacer"></span><span class="al-exp">Export the records: <a class="fbtn pdf" href="{{ url_for('students_export', fmt='pdf') }}">PDF</a>
+      <a class="fbtn word" href="{{ url_for('students_export', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('students_export', fmt='xlsx') }}">Excel</a></span></form>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th></th><th>Matric No</th><th>Name</th><th>Phone</th><th>E-mail</th><th class="c">Docs</th><th>Signed in</th></tr></thead><tbody>
+  {% for s_ in studs %}<tr><td>{% if s_.passport %}<img class="mini-pp" src="{{ url_for('student_passport_img', matric=s_.matric) }}" alt="">{% endif %}</td>
+    <td><a href="?tab=records&m={{ s_.matric }}"><b>{{ s_.matric }}</b></a></td><td>{{ s_.shown }}</td><td>{{ s_.profile.get('phone', '') }}</td><td>{{ s_.profile.get('email', '') }}</td>
+    <td class="c">{{ s_.docs or '' }}</td><td>{% if s_.auth and s_.auth.last_login %}{{ s_.auth.last_login[:10] }}{% else %}<small class="muted">never</small>{% endif %}{% if s_.auth and s_.auth.reset_requested %} <span class="pill SUBMITTED">reset asked</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted c">No students — add them in the Student Register.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted" style="font-size:.85rem">Every student in the Student Register can sign in on the sign-in page with the matric number and the first password <b>123</b> (they must change it).</p>
+  {% endif %}
+{% else %}
+  <div class="grid g2">
+    <form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="release">
+      <h3 style="margin-top:0">📢 Release results to students</h3>
+      <p class="muted">Students see only APPROVED results of the semesters released here. A released semester is saved on every student's dashboard and <b>stays there for good</b>, together with all the earlier semesters — releasing a new semester, or deleting / resetting result sheets later, never removes it. Results approved later are added; a corrected result updates the saved one.</p>
+      <div class="form-grid"><div class="field"><label>Session</label><input name="session" placeholder="e.g. 2024/2025" required></div>
+        <div class="field"><label>Semester</label><select name="semester"><option>First</option><option>Second</option></select></div></div>
+      <button class="btn green" name="action" value="release">Release</button></form>
+    <div class="card"><h3 style="margin-top:0">Released</h3>
+      {% for ses, sem in released %}<form method="post" class="doc-row" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="release"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+        <span>✅ <b>{{ sem }} Semester {{ ses }}</b> <small class="muted">— saved on the students' dashboards</small></span><button class="btn small ghost" name="action" value="release" title="copy corrected results to the students again">↻ Update</button></form>
+      {% else %}<p class="muted">Nothing released yet.</p>{% endfor %}</div>
+  </div>
+{% endif %}
+</div>
+{% endblock %}

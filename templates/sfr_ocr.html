@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📷 Reading the scanned result sheet</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('accreditation', src='bs') }}">← Success Failure Rate</a></div>
+
+{% if st.state == 'running' %}
+<div class="card" id="ocrprog">
+  <p style="margin-top:0">The pages are being read on this PC with OCR. A sheet of 5 pages takes a few minutes. You can wait here; the check page opens by itself.</p>
+  <div class="ocr-bar"><div id="ocrbar" style="width:{{ st.pct }}%"></div></div>
+  <p class="muted" id="ocrmsg" style="margin-bottom:0">{{ st.msg }} ({{ st.pct }}%)</p>
+</div>
+<script>
+(function(){
+  function tick(){
+    fetch("{{ url_for('sfr_ocr_state', jid=jid) }}", {credentials: "same-origin"}).then(function(r){ return r.json(); }).then(function(s){
+      document.getElementById("ocrbar").style.width = s.pct + "%";
+      document.getElementById("ocrmsg").textContent = s.msg + " (" + s.pct + "%)";
+      if (s.state !== "running") { location.reload(); } else { setTimeout(tick, 2500); }
+    }).catch(function(){ setTimeout(tick, 5000); });
+  }
+  setTimeout(tick, 2000);
+})();
+</script>
+
+{% elif not doc %}
+<div class="card">
+  {% if st.state == 'stopped' %}<p style="color:#b42318;margin-top:0">{{ st.msg }}</p>{% endif %}
+  <table class="al-t"><thead><tr><th>Sheet</th><th>What happened</th></tr></thead><tbody>
+  {% for x in st.docs %}<tr><td>{{ x.file }}</td><td>{% if x.state == 'saved' %}✔ Saved in the Success Failure Rate{% elif x.state == 'skipped' %}Not used{% elif x.state == 'error' %}<b style="color:#b42318">Could not be read:</b> {{ x.error }}<br><small class="muted">Try a clearer scan, or photos taken straight above the page in good light.</small>{% elif x.state == 'read' %}<a href="{{ url_for('sfr_ocr_job', jid=jid, k=loop.index0) }}">Check and save ›</a>{% else %}{{ x.state }}{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  <p style="margin-bottom:0"><a class="btn green" href="{{ url_for('accreditation', src='bs', pm=st.pm or None) }}">Open the Success Failure Rate</a></p>
+</div>
+
+{% else %}
+{% set reds = doc.counts.red %}
+<div class="card">
+  <p style="margin-top:0"><b>{{ doc.file }}</b>: {{ doc.students|length }} students, {{ doc.codes|length }} courses, {{ doc.pages }} page(s) read.
+  {% if reds %}<span class="ocr-k red">{{ reds }} red</span> boxes could not be read for sure: type what the sheet says (the picture under each box shows it).{% endif %}
+  {% if doc.counts.fixed %}<span class="ocr-k amber">{{ doc.counts.fixed }} amber</span> boxes were put right from their grade or the class pattern: glance at them.{% endif %}
+  Everything else agreed with itself (every score matches its grade).</p>
+  {% if doc.summary %}<p class="small" style="margin-bottom:0">Page 1 summary: {% for k, v in doc.summary.items() %}{{ k|title }} <b>{{ v }}</b>{{ ', ' if not loop.last }}{% endfor %}.
+    Read in the remarks: {% for k, v in doc.remarks.items() %}{{ k|title }} <b>{{ v }}</b>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% for n in doc.notes %}<p class="small muted" style="margin:.3rem 0 0">{{ n }}</p>{% endfor %}
+  <label class="chk" style="margin-top:.6rem"><input type="checkbox" id="onlyred"> Show only the rows with red or amber boxes</label>
+</div>
+
+<form method="post" action="{{ url_for('sfr_ocr_save', jid=jid, k=k) }}" id="ocrform">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="card">
+  <h2 style="margin-top:0">The sheet</h2>
+  <div class="form-grid">
+    <div class="field"><label>Session</label><input name="h_session" value="{{ doc.head.session }}" placeholder="2025/2026" class="{{ '' if doc.head.session else 'ocr-red' }}"></div>
+    <div class="field"><label>Semester</label><select name="h_semester" class="{{ '' if doc.head.semester else 'ocr-red' }}">{% if not doc.head.semester %}<option value="">Choose</option>{% endif %}{% for s in ['First', 'Second'] %}<option {{ 'selected' if s == doc.head.semester }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Level</label><select name="h_level" class="{{ '' if doc.head.level else 'ocr-red' }}">{% if not doc.head.level %}<option value="">Choose</option>{% endif %}{% for s in ['ND I', 'ND II', 'ND III', 'HND I', 'HND II', 'HND III'] %}<option {{ 'selected' if s == doc.head.level }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Department</label><input name="h_department" value="{{ doc.head.department }}"></div>
+    <div class="field"><label>Programme</label><input name="h_programme" value="{{ doc.head.programme }}"></div>
+  </div>
+  <div class="table-wrap"><table class="al-t" style="margin-top:.6rem"><thead><tr><th>Course</th><th>Title</th><th>Units</th></tr></thead><tbody>
+  {% for c in doc.codes %}{% set lg = doc.legend.get(c, {}) %}<tr><td><input name="cd_{{ loop.index0 }}" value="{{ '' if c.startswith('COURSE') else c[:-3] ~ ' ' ~ c[-3:] }}" class="mono {{ 'ocr-red' if c.startswith('COURSE') }}" style="width:6.5rem" placeholder="CEC 402"></td>
+    <td><input name="t_{{ loop.index0 }}" value="{{ lg.title or '' }}" style="width:100%;min-width:16rem"></td>
+    <td><input name="u_{{ loop.index0 }}" value="{{ lg.units or '' }}" style="width:4rem" inputmode="numeric"></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted" style="margin-bottom:0">Check each course code against the column headings of the sheet (left to right). Titles come from page 1, or from your Course curriculum when page 1 is too faint.</p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">The students</h2>
+  <p class="small muted" style="margin-top:0">Each box: the score (the grade is worked out from it), <b>ABS</b> for absent, or empty when the student did not take the course.</p>
+  <div class="table-wrap"><table class="ocr-t">
+    <thead><tr><th>#</th><th>Matric No. and name</th>{% for c in doc.codes %}<th>{% if c.startswith('COURSE') %}Course {{ loop.index }}{% else %}{{ c[:-3] }}<br>{{ c[-3:] }}{% endif %}</th>{% endfor %}<th>Other courses</th><th>Remark</th><th title="Not a student row: leave it out">✕</th></tr></thead>
+    <tbody>
+    {% for s in doc.students %}{% set r = loop.index0 %}
+      {% set ns = namespace(flag=s.matric_st in ('red', 'fixed')) %}{% for v in s.cells.values() %}{% if v[2] in ('red', 'fixed') %}{% set ns.flag = true %}{% endif %}{% endfor %}
+      {% set flag = ns.flag %}
+      <tr class="{{ 'ocr-flag' if flag }}">
+        <td>{{ r + 1 }}</td>
+        <td class="ocr-who"><input name="m_{{ r }}" value="{{ s.matric }}" class="mono {{ 'ocr-red' if s.matric_st == 'red' else ('ocr-amber' if s.matric_st == 'fixed') }}">
+          <input name="n_{{ r }}" value="{{ s.name }}">
+          {% if s.matric_st in ('red', 'fixed') and s.matric_pic %}<img class="ocr-pic wide" src="data:image/png;base64,{{ s.matric_pic }}" alt="">{% endif %}</td>
+        {% for c in doc.codes %}{% set v = s.cells.get(c) or [none, '', 'empty', ''] %}
+          <td class="ocr-c"><input name="c_{{ r }}_{{ loop.index0 }}" inputmode="text" autocomplete="off"
+             value="{% if v[2] == 'abs' %}ABS{% elif v[0] is not none %}{{ v[0] }} {{ v[1] }}{% elif v[1] %}{{ v[1] }}{% endif %}"
+             class="{{ 'ocr-red' if v[2] == 'red' else ('ocr-amber' if v[2] == 'fixed') }}" title="{{ c }}">
+            {% if v[2] in ('red', 'fixed') and v[3] %}<img class="ocr-pic" src="data:image/png;base64,{{ v[3] }}" alt="">{% endif %}</td>
+        {% endfor %}
+        <td><input name="o_{{ r }}" value="{% for o in s.other %}{{ o[0] }} {{ o[1] if o[1] is not none else 'ABS' }} {{ o[2] if o[1] is not none else '' }}{{ '; ' if not loop.last }}{% endfor %}" style="min-width:9rem"></td>
+        <td><input name="rk_{{ r }}" value="{{ s.remark }}" style="min-width:9rem"></td>
+        <td><input type="checkbox" name="del" value="{{ r }}" title="Leave this row out"></td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+  <div class="row" style="margin-top:.8rem;gap:.5rem">
+    <button class="btn green" name="action" value="save">✔ Save and use it in the Success Failure Rate</button>
+    <button class="btn ghost" name="action" value="skip" formnovalidate onclick="return confirm('Leave this sheet out?')">Leave this sheet out</button>
+  </div>
+</div>
+</form>
+<script>
+(function(){
+  var only = document.getElementById("onlyred");
+  if (only) only.addEventListener("change", function(){
+    document.querySelectorAll(".ocr-t tbody tr").forEach(function(tr){
+      tr.style.display = (only.checked && !tr.classList.contains("ocr-flag")) ? "none" : "";
+    });
+  });
+  document.querySelectorAll(".ocr-t input.ocr-red, .ocr-t input.ocr-amber").forEach(function(i){
+    i.addEventListener("input", function(){ i.classList.remove("ocr-red"); i.classList.remove("ocr-amber"); i.classList.add("ocr-done"); });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

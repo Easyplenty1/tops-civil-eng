@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic">📋</span><div><h1>Course Allocation</h1>
+    <p>{{ sem }} Semester · {{ session }} Session ·
+      {% if meta.status == 'PUBLISHED' %}<span class="pill APPROVED">Published{% if meta.published_at %} {{ meta.published_at|nicedate }}{% endif %}</span>
+      {% else %}<span class="pill DRAFT">Draft — {{ 'only HOD / Admin / Examiner can see it' if editor else 'not published yet' }}</span>{% endif %}</p></div></div>
+  <form class="al-pick" method="get">
+    <select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==session }}>{{ x }}</option>{% endfor %}</select>
+    <div class="seg"><label><input type="radio" name="semester" value="First" {{ 'checked' if sem=='First' }} onchange="this.form.submit()"><span>First</span></label>
+      <label><input type="radio" name="semester" value="Second" {{ 'checked' if sem=='Second' }} onchange="this.form.submit()"><span>Second</span></label></div>
+    <input type="hidden" name="view" value="{{ view }}">
+  </form>
+</div>
+
+{% if editor %}{% set rc = reuse_ctx('alloc', session, sem) %}{% include '_reuse_box.html' %}{% endif %}
+{% if editor %}
+<div class="al-tools">
+  <form method="post" action="{{ url_for('allocation_publish', session=session, semester=sem) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if meta.status == 'PUBLISHED' %}<button class="pbtn ghost" name="action" value="unpublish" style="--c:#b45309">↩ Unpublish (back to draft)</button>
+    {% else %}<button class="pbtn" style="--c:#1B6B3A" {{ 'disabled' if not items }} onclick="return confirm('Publish this allocation? Every lecturer will be able to see and print it.')">✅ Publish to lecturers</button>{% endif %}
+  </form>
+  <details class="al-drop"><summary>📥 Import document</summary>
+    <form method="post" action="{{ url_for('allocation_import', session=session, semester=sem) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="muted">Your Word (.docx) allocation, like "COURSE ALLOCATION 2ND SEMESTER". It <b>replaces</b> the {{ sem }} semester {{ session }} list; lecturers are added to the lecturers list and new courses to the curriculum.</p>
+      <input type="file" name="file" accept=".docx" required> <button class="pbtn" style="--c:#0369a1">Import</button></form></details>
+  {% if others %}<details class="al-drop"><summary>📑 Copy from another semester</summary>
+    <form method="post" action="{{ url_for('allocation_copy', session=session, semester=sem) }}" onsubmit="return confirm('Replace this semester\'s list with a copy?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <select name="from">{% for o in others if not (o.session==session and o.semester==sem) %}<option value="{{ o.session }}|{{ o.semester }}">{{ o.semester }} {{ o.session }} ({{ o.n }})</option>{% endfor %}</select>
+      <button class="pbtn" style="--c:#6d28d9">Copy</button></form></details>{% endif %}
+  <a class="al-link" href="{{ url_for('curriculum') }}">📚 Curriculum <b>{{ n_curr }}</b></a>
+  <a class="al-link" href="{{ url_for('staff_page') }}">👥 Lecturers <b>{{ staff|selectattr('active')|list|length }}</b></a>
+  <span class="spacer"></span>
+  {% if items %}<span class="al-exp">Print / download:
+    <a class="fbtn pdf" href="{{ url_for('allocation_export', fmt='pdf', session=session, semester=sem) }}">PDF</a>
+    <a class="fbtn word" href="{{ url_for('allocation_export', fmt='docx', session=session, semester=sem) }}">Word</a>
+    <a class="fbtn xls" href="{{ url_for('allocation_export', fmt='xlsx', session=session, semester=sem) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='allocation', session=session, semester=sem) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span>{% endif %}
+</div>
+{% elif visible and items %}
+<div class="al-tools"><span class="spacer"></span><span class="al-exp">Print / download:
+  <a class="fbtn pdf" href="{{ url_for('allocation_export', fmt='pdf', session=session, semester=sem) }}">PDF</a>
+  <a class="fbtn word" href="{{ url_for('allocation_export', fmt='docx', session=session, semester=sem) }}">Word</a>
+  <a class="fbtn xls" href="{{ url_for('allocation_export', fmt='xlsx', session=session, semester=sem) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='allocation', session=session, semester=sem) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span></div>
+{% endif %}
+
+<nav class="tabs">
+  {% if editor %}<a href="?session={{ session }}&semester={{ sem }}&view=step" class="{{ 'on' if view=='step' }}">🪜 Step by step</a>{% endif %}
+  <a href="?session={{ session }}&semester={{ sem }}&view=lecturer" class="{{ 'on' if view=='lecturer' }}">{{ '✏ Edit — ' if editor else '' }}By lecturer</a>
+  <a href="?session={{ session }}&semester={{ sem }}&view=class" class="{{ 'on' if view=='class' }}">By class</a>
+  <a href="?session={{ session }}&semester={{ sem }}&view=mine" class="{{ 'on' if view=='mine' }}">⭐ My courses{% if mine %} ({{ mine|length }}){% endif %}</a>
+</nav>
+<div class="tab-body">
+{% if not visible %}
+  <div class="al-empty">🕒 The {{ sem }} semester {{ session }} course allocation has not been published yet.</div>
+
+{% elif view == 'step' %}
+  {% if step and step.service %}<div class="flash" style="margin-bottom:.6rem">🤝 <b>Service courses</b> — courses our lecturers teach to other departments ({{ sem }} Semester). Add or change them on the <a href="{{ url_for('curriculum', sem=sem) }}">Curriculum</a> page (“Add a service course”).</div>{% endif %}
+  {% if not steps %}<div class="al-empty">The curriculum has no {{ sem }} Semester courses yet. <a href="{{ url_for('curriculum', sem=sem) }}">Upload the curriculum</a> first — then allocate class by class here.</div>
+  {% else %}
+  {% set tot_n = steps|sum(attribute='n') %}{% set tot_d = steps|sum(attribute='done') %}
+  <div class="stp-top">
+    <div class="stp-bar"><div style="width:{{ (100 * tot_d / tot_n)|round|int if tot_n else 0 }}%"></div></div>
+    <span class="stp-sum"><b>{{ tot_d }}</b> of {{ tot_n }} {{ sem }} Semester courses have a lecturer</span>
+  </div>
+  <div class="stp-path">
+    {% for st in steps %}<a class="stp {{ 'done' if st.complete }} {{ 'on' if step and st.cls == step.cls }} {{ 'other' if not st.main }}" href="?session={{ session }}&semester={{ sem }}&view=step&cls={{ st.cls|urlencode }}">
+      <span class="stp-n">{{ '✓' if st.complete else loop.index }}</span><span class="stp-l">{{ st.label }}<small>{{ st.done }} / {{ st.n }}</small></span></a>{% if not loop.last %}<span class="stp-arrow">›</span>{% endif %}{% endfor %}
+  </div>
+  {% if step %}{% set nxt = steps[(steps|map(attribute='cls')|list).index(step.cls) + 1] if (steps|map(attribute='cls')|list).index(step.cls) + 1 < steps|length else none %}
+  <form method="post" action="{{ url_for('allocation_step', session=session, semester=sem) }}" class="stp-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cls" value="{{ step.cls }}">
+    <div class="al-block"><div class="al-bar"><b>{{ step.label }} — {{ sem|upper }} SEMESTER</b>{% if not step.service %} <a class="amend-l" href="{{ url_for('curriculum', sem=sem, cls=step.cls, back=request.full_path) }}#ct">✏ Amend this class's curriculum first</a>{% endif %}
+      <span>{{ step.rows|length }} course(s) · {{ step.rows|tot('cu') }} CU · {{ step.rows|tot('ch') }} CH · {{ step.done }} of {{ step.n }} allocated</span></div>
+      <div class="table-wrap"><table class="al-t edit stp-t"><thead><tr><th>Code</th><th>Course Title</th><th class="c">CU</th><th class="c">CH</th><th>Lecturer <small class="muted">(theory + practical)</small></th><th>Practical lecturer <small class="muted">(if another person)</small></th><th class="c"></th></tr></thead><tbody>
+      {% if not step.rows %}<tr><td colspan="7" class="muted c" style="padding:1rem">No service course for the {{ sem }} Semester yet — add one below if our lecturers teach another department this semester.</td></tr>{% endif %}
+      {% for r in step.rows %}<tr class="{{ 'ok' if r.done else ('opt' if r.optional else 'todo') }}">
+        <td><b>{{ r.code }}</b><br><label class="hp-tick" title="tick when this course has a practical (changes the curriculum too)"><input type="hidden" name="hpk_{{ r.id }}" value="1"><input type="checkbox" name="hp_{{ r.id }}" class="hp-in" {{ 'checked' if r.practical }}> <span>P</span> practical</label></td>
+        <td>{{ r.title }}{% if step.service %}<br><small class="svc-for">🤝 for {{ r.cls.replace(' 1',' I').replace(' 2',' II') }}</small>{% endif %}{% if r.optional %}<br><small class="muted">General Studies — optional here</small>{% endif %}</td>
+        <td class="c">{{ r.cu if r.cu is not none else '—' }}</td><td class="c">{{ r.ch if r.ch is not none else '—' }}</td>
+        {% if r.combined and not r.th %}<td colspan="2"><small>Shared allocation: {% for a in r.combined %}{{ a.staff_name }}{{ ', ' if not loop.last }}{% endfor %} ({{ r.combined[0].code }}) — change it under “By lecturer”.</small><input type="hidden" name="keep_{{ r.id }}" value="1"></td>
+        {% else %}
+        <td><select name="th_{{ r.id }}" class="st-sel" data-add="staff"><option value="">— choose lecturer —</option>{% for s in staff if s.active or s.id == r.th_id %}<option value="{{ s.id }}" {{ 'selected' if s.id == r.th_id }}>{{ s.name }}</option>{% endfor %}</select>
+          {% if r.th|length > 1 %}<br><small class="muted">also: {% for a in r.th[1:] %}{{ a.staff_name }}{{ ', ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
+        <td><div class="hp-on" {{ 'hidden' if not r.practical }}><select name="pr_{{ r.id }}" class="st-sel pr-sel" data-add="staff"><option value="">— same lecturer does the practical —</option>{% for s in staff if s.active or s.id == r.pr_id %}<option value="{{ s.id }}" {{ 'selected' if s.id == r.pr_id }}>{{ s.name }}</option>{% endfor %}</select></div>
+          <small class="muted hp-off" {{ 'hidden' if r.practical }}>no practical</small></td>{% endif %}
+        <td class="c">{{ '✓' if r.done else ('·' if r.optional else '○') }}</td></tr>{% endfor %}
+      </tbody></table></div></div>
+    <div class="al-save"><button class="btn" name="go" value="stay">💾 Save {{ step.label }}</button>
+      <button class="btn green" name="go" value="next">Save &amp; next{% if nxt %}: {{ nxt.label }}{% endif %} ▶</button>
+      <span class="muted">A course with a practical (<span class="p-badge">P</span>) and no practical lecturer is taught in full by its lecturer — the lecturer is told so on their dashboard and in ⭐ My courses.</span></div>
+  </form>
+
+  {% if step.service %}
+  <form class="card svc-card" method="post" action="{{ url_for('curriculum') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add_service">
+    <input type="hidden" name="s_sem" value="{{ sem }}"><input type="hidden" name="back" value="{{ url_for('allocation', session=session, semester=sem, view='step', cls='SERVICE') }}">
+    <header class="svc-h"><span class="cmd-ic">🤝</span><div><h3>＋ Add a service course — {{ sem }} Semester</h3>
+      <p class="muted">A course our lecturers teach to another department. It goes into our curriculum (🤝 Service courses), stays for every {{ sem }} Semester until you change it, and then appears above for a lecturer.</p></div></header>
+    <div class="svc-grid">
+      <div class="field"><label>Course code</label><input type="text" name="s_code" placeholder="e.g. CEC 105" required></div>
+      <div class="field wide"><label>Course title</label><input type="text" name="s_title"></div>
+      <div class="field wide"><label>Department served</label><input type="text" name="s_dept" list="deptl2" placeholder="e.g. Mechanical Engineering" required></div>
+      <div class="field"><label>Class</label><select name="s_level">{% for v, l in (('ND 1','ND I'),('ND 2','ND II'),('HND 1','HND I'),('HND 2','HND II')) %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label>CU</label><input type="number" name="s_cu" min="0" max="9"></div>
+      <div class="field"><label>CH</label><input type="number" name="s_ch" min="0" max="20"></div>
+      <label class="check" style="align-self:end"><input type="checkbox" name="s_prac"> Has a practical</label>
+      <button class="btn green" style="align-self:end">＋ Add</button>
+    </div>
+    <datalist id="deptl2">{% for d in SERVICE_DEPTS %}<option value="{{ d }}">{% endfor %}</datalist>
+  </form>
+  {% endif %}
+  {% if load %}<details class="al-meta stp-load"><summary>👥 Load so far — {{ sem }} Semester ({{ load|length }} lecturer(s))</summary>
+    <div class="load-grid">{% for l in load %}<div><b>{{ l.name }}</b><span>{{ l.n }} course(s) · {{ l.ch }} CH · {{ l.cu }} CU</span></div>{% endfor %}</div></details>{% endif %}
+  {% endif %}
+  {% endif %}
+
+{% elif view == 'mine' %}
+  {% if not mine %}<div class="al-empty">{{ 'No courses are allocated to you in this semester.' if items else 'Nothing allocated yet.' }}
+    {% if not editor %}<br><small>If you think this is wrong, your name may not be linked to your account yet — tell the HOD.</small>{% endif %}</div>
+  {% else %}
+  {% set ap = mine|selectattr('also_prac')|list %}{% if ap %}<div class="flash warn">🔧 <b>You also take the practical</b> of {% for a in ap %}<b>{{ a.code }}</b>{{ ', ' if not loop.last }}{% endfor %} — no other lecturer was given the practical aspect.</div>{% endif %}
+  <div class="my-grid">
+  {% for a in mine %}
+    <div class="my-card {{ 'prac' if a.practical }}">
+      <div class="my-code">{{ a.code }}</div><div class="my-title">{{ a.title or '—' }}</div>
+      {% if is_service_cls(a.cls) %}<div class="svc-for">🤝 Service course — for {{ a.cls.replace(' 1',' I').replace(' 2',' II') }}</div>{% endif %}
+      <div class="my-meta">{{ a.cls }} · {{ a.ch if a.ch is not none else '—' }} CH · {{ a.cu if a.cu is not none else '—' }} CU</div>
+      {% if a.cur %}<div class="my-cur">{% set st = a.cur.status %}<span class="st-b st-{{ st }}" title="{{ {'C':'Core','E':'Elective','G':'General Studies'}[st] }}">{{ st }} · {{ {'C':'Core','E':'Elective','G':'General Studies'}[st] }}</span>
+        {% for k, lab in (('l','L'), ('t','T'), ('p','P')) %}{% if a.cur[k] is not none %}<span title="{{ {'l':'Lecture','t':'Tutorial','p':'Practical'}[k] }} hours per week">{{ lab }} {{ a.cur[k] }}</span>{% endif %}{% endfor %}
+        {% if a.cur.prereq %}<span title="Pre-requisite">Pre-req: {{ a.cur.prereq }}</span>{% endif %}</div>{% endif %}
+      <div class="my-teach">{{ 'Practical aspect only' if a.practical else 'Theory + Practical' }}</div>
+      {% if a.also_prac %}<div class="also-prac">🔧 No separate practical lecturer — you take the practical of this course too.</div>{% endif %}
+      {% if a.cid %}<a class="pbtn ghost" style="--c:{{ '#b45309' if a.practical else '#0369a1' }}" href="{{ url_for('course_content', cid=a.cid) }}">⬇ Course content{{ ' (practical)' if a.practical }}</a>{% endif %}
+      {% if '&' not in a.code %}<a class="pbtn" style="--c:#1B6B3A" href="{{ url_for('sheet_new', course_code=a.code, course_title=a.title, level=a.cls|alloc_level, semester=sem, session=session, units=a.cu) }}">＋ Start result sheet</a>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+  {% include "_cur_explain.html" %}
+
+{% elif view == 'class' %}
+  {% if not classes %}<div class="al-empty">Nothing allocated yet.</div>{% endif %}
+  {% for cl, courses in classes.items() %}
+  <div class="al-block"><div class="al-bar"><b>{{ cl|upper }}</b><span>{{ courses|length }} course(s)</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Code</th><th>Course Title</th><th class="c">CH</th><th class="c">CU</th><th>Lecturer(s)</th><th>Practical by</th></tr></thead><tbody>
+    {% for code, e in courses %}<tr><td><b>{{ code }}</b></td><td>{{ e.title }}</td><td class="c">{{ e.ch if e.ch is not none else '—' }}</td><td class="c">{{ e.cu if e.cu is not none else '—' }}</td>
+      <td>{{ e.th|join(', ') or '—' }}</td><td class="prac-c">{{ e.pr|join(', ') or '—' }}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+  {% endfor %}
+  {% if projects %}<p class="muted"><b>Projects — {{ projects|join(', ') }}:</b> supervised by the lecturers in the lecturer list; see Project Supervision.</p>{% endif %}
+
+{% elif editor %}
+  <form method="post" action="{{ url_for('allocation_save', session=session, semester=sem) }}" id="alform">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <details class="al-meta" {{ 'open' if meta.new }}><summary>📝 Heading details — Ref, notice to lecturers, HOD's name</summary>
+      <div class="form-grid" style="margin-top:.6rem">
+        <div class="field"><label>Ref. number</label><input name="ref" value="{{ meta.ref }}" placeholder="e.g. CVE/CA/2025-2026/S2"></div>
+        <div class="field"><label>HOD's name (sign-off)</label><input name="hod_name" value="{{ meta.hod_name }}" placeholder="e.g. Engr. S. Salaudeen"></div></div>
+      <div class="field"><label>Notice to all lecturers</label><textarea name="notice" rows="3">{{ meta.notice }}</textarea></div>
+    </details>
+    {% if not groups %}<div class="al-empty">No allocation for {{ sem }} semester {{ session }} yet. <b>Import your Word document</b>, <b>copy another semester</b>, or type below.</div>{% endif %}
+    {% for first, courses in groups %}
+    <div class="al-block"><div class="al-bar"><b>{{ loop.index }}. {{ first.staff_name|upper }}{% if first.designation %} ({{ first.designation }}){% endif %}</b>
+      <span>{{ courses|length }} course(s) · <b>{{ courses|tot('ch') }}</b> CH · <b>{{ courses|tot('cu') }}</b> CU</span></div>
+      <div class="table-wrap"><table class="al-t edit">
+        <thead><tr><th>#</th><th>Course Code</th><th>Course Title</th><th>Class</th><th class="c">CH</th><th class="c">CU</th><th class="c" title="Practical aspect only">Practical only</th><th>Lecturer</th><th class="c">Remove</th></tr></thead><tbody>
+        {% for a in courses %}<tr>
+          <td class="c">{{ roman[loop.index0] }}<input type="hidden" name="pos_{{ a.id }}" value="{{ loop.index0 }}"></td>
+          <td><input name="code_{{ a.id }}" value="{{ a.code }}" list="currlist" class="ac-code" style="width:7.5rem"></td>
+          <td><input name="title_{{ a.id }}" value="{{ a.title }}" class="ac-title"></td>
+          <td><input name="cls_{{ a.id }}" value="{{ a.cls }}" list="clslist" class="ac-cls" style="width:9.5rem"></td>
+          <td><input name="ch_{{ a.id }}" value="{{ a.ch if a.ch is not none }}" class="ac-ch num-in"></td>
+          <td><input name="cu_{{ a.id }}" value="{{ a.cu if a.cu is not none }}" class="ac-cu num-in"></td>
+          <td class="c"><input type="checkbox" name="prac_{{ a.id }}" {{ 'checked' if a.practical }}></td>
+          <td><select name="staff_{{ a.id }}" class="st-sel" data-add="staff">{% for s in staff if s.active or s.id == a.staff_id %}<option value="{{ s.id }}" {{ 'selected' if s.id==a.staff_id }}>{{ s.name }}</option>{% endfor %}</select></td>
+          <td class="c"><input type="checkbox" name="del_{{ a.id }}"></td></tr>{% endfor %}
+        {% for k in range(2) %}<tr class="newrow">
+          <td class="c">＋<input type="hidden" name="nstaff_{{ first.staff_id }}x{{ k }}" value="{{ first.staff_id }}"></td>
+          <td><input name="ncode_{{ first.staff_id }}x{{ k }}" list="currlist" class="ac-code" placeholder="add course" style="width:7.5rem"></td>
+          <td><input name="ntitle_{{ first.staff_id }}x{{ k }}" class="ac-title"></td>
+          <td><input name="ncls_{{ first.staff_id }}x{{ k }}" list="clslist" class="ac-cls" style="width:9.5rem"></td>
+          <td><input name="nch_{{ first.staff_id }}x{{ k }}" class="ac-ch num-in"></td><td><input name="ncu_{{ first.staff_id }}x{{ k }}" class="ac-cu num-in"></td>
+          <td class="c"><input type="checkbox" name="nprac_{{ first.staff_id }}x{{ k }}"></td><td colspan="2"></td></tr>{% endfor %}
+      </tbody></table></div></div>
+    {% endfor %}
+    <div class="al-block add"><div class="al-bar"><b>＋ ADD COURSES FOR ANOTHER LECTURER</b><span>pick the lecturer on each line · <a href="{{ url_for('staff_page') }}">add names to the lecturers list</a></span></div>
+      <div class="table-wrap"><table class="al-t edit"><thead><tr><th>Lecturer</th><th>Course Code</th><th>Course Title</th><th>Class</th><th class="c">CH</th><th class="c">CU</th><th class="c">Practical only</th></tr></thead><tbody>
+      {% for k in range(6) %}<tr class="newrow">
+        <td><select name="nstaff_z{{ k }}" class="st-sel" data-add="staff"><option value="">— choose —</option>{% for s in staff if s.active %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></td>
+        <td><input name="ncode_z{{ k }}" list="currlist" class="ac-code" style="width:7.5rem"></td><td><input name="ntitle_z{{ k }}" class="ac-title"></td>
+        <td><input name="ncls_z{{ k }}" list="clslist" class="ac-cls" style="width:9.5rem"></td>
+        <td><input name="nch_z{{ k }}" class="ac-ch num-in"></td><td><input name="ncu_z{{ k }}" class="ac-cu num-in"></td>
+        <td class="c"><input type="checkbox" name="nprac_z{{ k }}"></td></tr>{% endfor %}
+      </tbody></table></div></div>
+    <div class="al-save"><button class="btn green">💾 Save allocation</button>
+      <span class="muted">Type a course code — title, class, CH and CU fill in from the curriculum. Tick <b>Practical only</b> for (P).</span></div>
+    <datalist id="currlist">{% for c in curriculum %}<option value="{{ c.code }}">{{ c.title }} — {{ c.cls }}</option>{% endfor %}</datalist>
+    <datalist id="clslist">{% for c in classes_known %}<option value="{{ c }}">{% endfor %}<option value="ND 1 Civil"><option value="ND 2 Civil"><option value="HND 1 Civil"><option value="HND 2 Civil"></datalist>
+  </form>
+
+{% else %}
+  {% for first, courses in groups %}
+  <div class="al-block"><div class="al-bar"><b>{{ loop.index }}. {{ first.staff_name|upper }}{% if first.designation %} ({{ first.designation }}){% endif %}</b>
+    <span>{{ courses|length }} course(s) · <b>{{ courses|tot('ch') }}</b> CH · <b>{{ courses|tot('cu') }}</b> CU</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>#</th><th>Course Code</th><th>Course Title</th><th>Class</th><th class="c">Teach</th><th class="c">CH</th><th class="c">CU</th></tr></thead><tbody>
+    {% for a in courses %}<tr><td class="c">{{ roman[loop.index0] }}</td><td><b>{{ a.code }}</b></td><td>{{ a.title }}</td><td>{{ a.cls }}</td>
+      <td class="c">{% if a.practical %}<span class="prac-c"><b>Practical</b></span>{% else %}T + P{% endif %}</td><td class="c">{{ a.ch if a.ch is not none else '—' }}</td><td class="c">{{ a.cu if a.cu is not none else '—' }}</td></tr>{% endfor %}
+    </tbody></table></div></div>
+  {% endfor %}
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<style>.hp-tick{font-size:.75rem;color:#6b7280;cursor:pointer;white-space:nowrap}.hp-tick span{font-weight:800;color:#b45309}.amend-l{font-size:.8rem;font-weight:700;margin-left:.5rem;color:#1B6B3A;text-decoration:underline}</style>
+<script>document.querySelectorAll('.hp-in').forEach(function (c) { c.addEventListener('change', function () {
+  var tr = c.closest('tr'); var on = tr.querySelector('.hp-on'), off = tr.querySelector('.hp-off');
+  if (on) on.hidden = !c.checked; if (off) off.hidden = c.checked; if (!c.checked && on) { var s = on.querySelector('select'); if (s) s.value = ''; } }); });</script>
+<script>
+(function(){
+  var CUR={{ (curriculum if editor else [])|tojson }};
+  var form=document.getElementById('alform'); if(!form) return;
+  form.addEventListener('change',function(e){
+    if(!e.target.classList.contains('ac-code')) return;
+    var tr=e.target.closest('tr'), v=e.target.value.toUpperCase().replace(/^([A-Z]{3})\s*-?\s*(\d{3})$/,'$1 $2').trim(); e.target.value=v;
+    var cls=tr.querySelector('.ac-cls').value.trim();
+    var hit=CUR.filter(function(c){ return c.code===v && (!cls||c.cls===cls); })[0]||CUR.filter(function(c){ return c.code===v; })[0];
+    if(!hit) return;
+    [['ac-title','title'],['ac-cls','cls'],['ac-ch','ch'],['ac-cu','cu']].forEach(function(p){ var i=tr.querySelector('.'+p[0]); if(i&&!i.value&&hit[p[1]]!=null) i.value=hit[p[1]]; });
+  });
+})();
+</script>
+{% endblock %}

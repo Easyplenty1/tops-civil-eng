@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" action="{{ url_for('saved_action') }}" id="sw">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="show" value="{{ show }}">
+  <input type="hidden" name="folder" value="{{ folder.id if folder else '' }}">
+  <input type="hidden" name="folder_name" id="folder_name">
+
+  <section class="lsw" id="lsw">
+    <header class="lsw-top">
+      <div class="lsw-title"><span class="lsw-ico">📂</span><div><h1>Load Saved Work</h1>
+        <p>Double-click a save to open it in Tab 3 · Select one or several (Ctrl / Shift-click, or tap on a phone), then use the buttons below · <kbd>Delete</kbd> removes a save.</p></div></div>
+      <div class="lsw-tools">
+        <label class="lsw-search"><span>🔎</span><input type="search" id="find" placeholder="Search saves — name, code, level or session" autocomplete="off"></label>
+        <div class="lsw-zoom" role="group" aria-label="Zoom"><button type="button" data-z="-1" title="Smaller">A−</button><button type="button" data-z="1" title="Bigger">A+</button></div>
+        {% if is_reviewer %}<a class="lsw-sel lsw-coll" style="text-decoration:none" href="{{ url_for('collation') }}" title="The lecturers' results: session, semester and level, who sent and who did not">📁 📥 Results collation</a>
+        <a class="lsw-sel lsw-coll" style="text-decoration:none" href="{{ url_for('exam_collation') }}" title="Theory questions, marking guides and CBT of every session: who sent and who did not; also the question bank">📁 📝 Exam collation</a>{% endif %}
+        {% if false %}
+        <select class="lsw-sel" onchange="location=this.value" title="Whose work">
+          <option value="{{ url_for('saved_work', show='mine', folder=folder.id if folder else None) }}" {{ 'selected' if show=='mine' }}>👤 My saved work</option>
+          <option value="{{ url_for('saved_work', show='all', folder=folder.id if folder else None) }}" {{ 'selected' if show=='all' }}>👥 All lecturers</option>
+        </select>
+        {% endif %}
+        <select class="lsw-sel" onchange="location=this.value" title="Show only…">{# v5.4 #}
+          {% for k, lb in (('', '📄 All my results'), ('draft', '✏ Drafts'), ('sent', '📤 Sent to HOD'), ('replaced', '♻ Replaced (older copies)')) %}
+          <option value="{{ url_for('saved_work', show=show, folder=folder.id if folder else None, st=k or None) }}" {{ 'selected' if st == k }}>{{ lb }}</option>{% endfor %}
+        </select>
+        <select class="lsw-sel" onchange="location=this.value" title="Show one folder">
+          <option value="{{ url_for('saved_work', show=show) }}">🗂 Every folder &amp; session</option>
+          {% if is_reviewer %}<option value="{{ url_for('collation') }}">📥 Results collation (lecturers' results)</option><option value="{{ url_for('exam_collation') }}">📝 Exam collation (questions, guides, CBT)</option>{% endif %}
+          {% for fo in folders %}<option value="{{ url_for('saved_work', show=show, folder=fo.id) }}" {{ 'selected' if folder and folder.id==fo.id }}>🗂 {{ fo.name }} ({{ fo.n }})</option>{% endfor %}
+        </select>
+        <a class="lsw-new" href="{{ url_for('sheet_new') }}">＋ New result sheet</a>
+      </div>
+    </header>
+
+    <div class="lsw-scroll">
+      <table class="lsw-table">
+        <thead><tr>
+          <th class="c-pick"><button type="button" class="lsw-tick" id="all" title="Select every result shown">✓</button></th>
+          <th>Save Name</th><th>Code</th><th>Level</th><th>Session</th><th class="r">Students</th><th>Status</th><th>Saved At</th>
+        </tr></thead>
+        {% if not groups %}
+        <tbody><tr><td colspan="8" class="lsw-empty">No saved work here yet — results appear here as soon as you load students into a new result sheet.</td></tr></tbody>
+        {% endif %}
+        {% for g in groups %}
+        <tbody class="lsw-group {{ g.kind }}" data-g="{{ loop.index }}">
+          <tr class="lsw-ghead">
+            <td class="c-pick"><button type="button" class="lsw-tick gsel" title="Select all in this group">✓</button></td>
+            <td colspan="5"><button type="button" class="lsw-fold" aria-expanded="true"><span class="chev">▾</span>
+              {{ '🗂' if g.kind == 'folder' else '📅' }} {{ g.title }}</button></td>
+            <td colspan="2" class="r"><span class="lsw-count">{{ g.rows|length }} result(s)</span></td>
+          </tr>
+          {% for sg in g.subs %}
+          {% if sg.owner %}
+          <tr class="lsw-owner"><td></td><td colspan="5"><span class="lsw-av">{{ sg.owner[:1]|upper }}</span> {{ sg.owner }} <small>@{{ sg.username }}</small></td>
+            <td colspan="2" class="r"><span class="lsw-count">{{ sg.rows|length }} result(s)</span></td></tr>
+          {% endif %}
+          {% for x in sg.rows %}
+          <tr class="lsw-row" tabindex="0" data-id="{{ x.id }}" data-open="{{ url_for('sheet_view', sheet_id=x.id, tab='results') }}"
+              data-q="{{ (x.course_code ~ ' ' ~ x.course_title ~ ' ' ~ x.level ~ ' ' ~ x.semester ~ ' ' ~ x.programme ~ ' ' ~ x.session ~ ' ' ~ x.owner_name ~ ' ' ~ g.title)|lower }}">
+            <td class="c-pick"><input type="checkbox" name="ids" value="{{ x.id }}" class="pick" tabindex="-1" aria-label="select {{ x.course_code }}"></td>
+            <td class="c-name"><b>{{ x.course_code }}</b> — {{ x.course_title or 'untitled' }}
+              <small>{{ x.level }} · {{ x.semester }} semester{% if x.programme %} · {{ x.programme }}{% endif %}{% if by_all and not sg.owner %} · {{ x.owner_name }}{% endif %}{% if x.orig_name %} · <span class="orig-tag">📎 {{ x.orig_fmt }} {{ (x.orig_at or '')[:10] }}</span>{% endif %}</small></td>
+            <td class="c-code">{{ x.course_code }}</td>
+            <td>{{ x.level }}<small>{{ {'First':'1st','Second':'2nd','Third':'3rd'}.get(x.semester, x.semester) }} sem{% if x.programme %} · {{ 'PT' if 'part' in x.programme|lower else 'FT' }}{% endif %}</small></td>
+            <td>{{ x.session }}</td>
+            <td class="r num">{{ x.n }}</td>
+            <td><span class="lsw-st {{ x.status }}">{{ STATUS_LABEL[x.status] }}</span></td>
+            <td class="c-when">{{ x.updated_at|nicedate }}</td>
+          </tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+        {% endfor %}
+      </table>
+    </div>
+    <footer class="lsw-foot">
+      <span class="lsw-selinfo" id="selinfo">Nothing selected</span>
+      <button type="button" class="lsw-link" id="clearsel">Clear selection</button>
+      <span class="spacer"></span>
+      <span>{{ total }} saved result(s){% if folder %} in <b>{{ folder.name }}</b>{% endif %}</span>
+      {% if folder %}<button class="lsw-link" name="action" value="remove_from_folder">Take selected out of this folder</button>{% endif %}
+    </footer>
+  </section>
+
+  <!-- ================= command cards (v2.7) ================= -->
+  <div class="cmd-grid">
+
+    <section class="cmd cmd-export">
+      <header><span class="cmd-ic">📤</span><div><h3>Export</h3><p>Score sheets in the official TOPS layout</p></div></header>
+      <div class="cmd-line"><span class="cmd-lab">Selected</span>
+        <div class="fmt">
+          <button class="fbtn word" name="action" value="export_sel_docx" data-need="1">📄 Word</button>
+          <button class="fbtn pdf" name="action" value="export_sel_pdf" data-need="1">🖨 PDF</button>
+          <button class="fbtn xls" name="action" value="export_sel_xlsx" data-need="1">📊 Excel</button></div></div>
+      <div class="cmd-line"><span class="cmd-lab">Everything<small>{{ total }} in this list</small></span>
+        <div class="fmt">
+          <button class="fbtn word ghost" name="action" value="export_all_docx">📄 Word</button>
+          <button class="fbtn pdf ghost" name="action" value="export_all_pdf">🖨 PDF</button>
+          <button class="fbtn xls ghost" name="action" value="export_all_xlsx">📊 Excel</button></div></div>
+      <div class="cmd-opts">
+        <div class="seg" role="radiogroup" aria-label="Several results">
+          <label><input type="radio" name="combine" value="separate" checked><span>Separate files (ZIP)</span></label>
+          <label><input type="radio" name="combine" value="one"><span>One combined file</span></label></div>
+        <label class="sw"><input type="checkbox" name="heading" checked><span class="knob"></span>Heading &amp; sign lines</label>
+        <label class="sw"><input type="checkbox" name="total_only"><span class="knob"></span>Total only <small>(S/N, Matric, Name, Total)</small></label>
+      </div>
+    </section>
+
+    <section class="cmd cmd-mt">
+      <header><span class="cmd-ic">📋</span><div><h3>Matric &amp; Total</h3><p>Portal file per course — e.g. <b>CEC 301.xlsx</b></p></div></header>
+      <div class="cmd-stack">
+        <button class="pbtn orange" name="action" value="mt_sel" data-need="1">📋 Selected results</button>
+        <div class="pick-row"><select name="mt_folder" class="csel"><option value="">Pick a folder…</option>{% for fo in folders %}<option value="{{ fo.id }}">{{ fo.name }} ({{ fo.n }})</option>{% endfor %}</select>
+          <button class="pbtn sky" name="action" value="mt_folder">📁 Folder</button></div>
+        <button class="pbtn orange ghost" name="action" value="mt_all">📋 ALL results in this list</button>
+      </div>
+      <p class="cmd-note">Columns: Matric No | Total. Absent = empty Total cell. Several courses come as one ZIP.</p>
+    </section>
+
+    <section class="cmd cmd-grade">
+      <header><span class="cmd-ic">🎯</span><div><h3>Export by grade / matric</h3><p>Pick one or more grades, or type matric numbers: the sheet shows the Grade</p></div></header>
+      <div class="cmd-line"><button type="button" class="pbtn" style="--c:#b45309" id="grade_open">🎯 Choose grades and export…</button></div>
+      <dialog class="grade-dlg" id="grade_dlg" aria-labelledby="grade_dlg_t">
+        <div class="gd-head"><h3 id="grade_dlg_t">🎯 Export by grade / matric</h3><button type="button" class="gd-x" id="grade_close" aria-label="Close">✕</button></div>
+        <p class="gd-note">Tick one or more grades: everyone with any of them is exported in one file.</p>
+        <div class="chips" id="grade_chips" aria-label="Grades">
+          <label><input type="checkbox" name="f_grade" value="" id="grade_all" checked><span>All</span></label>
+          {% for g in ['A','AB','B','BC','C','CD','D','E','F'] %}<label class="{{ 'bad' if g == 'F' }}"><input type="checkbox" name="f_grade" value="{{ g }}" class="g1"><span>{{ g }}</span></label>{% endfor %}
+          <label class="muted-chip"><input type="checkbox" name="f_grade" value="ABS" class="g1"><span>ABS</span></label>
+          <label class="muted-chip"><input type="checkbox" name="f_grade" value="No ATT" class="g1"><span>No ATT</span></label>
+        </div>
+        <div class="gd-quick"><button type="button" class="lsw-link" data-g="F,ABS,No ATT">❌ Failed + ABS + No ATT</button>
+          <button type="button" class="lsw-link" data-g="A,AB,B,BC,C,CD,D,E">✔ Passed (A to E)</button>
+          <button type="button" class="lsw-link" data-g="">↺ Clear</button></div>
+        <input type="text" name="f_matrics" class="cinput" placeholder="Matric numbers (optional), e.g. 25HCE001, 25HCE014">
+        <div class="cmd-line">
+          <div class="seg small" role="radiogroup" aria-label="Look in">
+            <label><input type="radio" name="f_scope" value="ticked" checked><span>Selected courses</span></label>
+            <label><input type="radio" name="f_scope" value="all"><span>All in list</span></label></div>
+          <div class="fmt">
+            <button class="fbtn pdf" name="action" value="filter_pdf">PDF</button>
+            <button class="fbtn word" name="action" value="filter_docx">Word</button>
+            <button class="fbtn xls" name="action" value="filter_xlsx">Excel</button></div></div>
+        <p class="gd-note" id="grade_sum"></p>
+      </dialog>
+      <script>
+      (function () {
+        var dlg = document.getElementById('grade_dlg'), all = document.getElementById('grade_all');
+        var ones = function () { return Array.prototype.slice.call(dlg.querySelectorAll('input.g1')); };
+        function sum() {
+          var t = ones().filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+          var n = document.querySelectorAll('input.pick:checked').length;
+          document.getElementById('grade_sum').textContent = (t.length ? 'Grades: ' + t.join(', ') : 'All grades') +
+            ' · ' + (n ? n + ' course(s) selected' : 'no course selected: choose "All in list" or tick courses first');
+        }
+        function setG(list) { ones().forEach(function (x) { x.checked = list.indexOf(x.value) >= 0; }); all.checked = !list.length; sum(); }
+        document.getElementById('grade_open').onclick = function () { sum(); if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); };
+        document.getElementById('grade_close').onclick = function () { dlg.close ? dlg.close() : dlg.removeAttribute('open'); };
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });       // a click outside the box
+        all.addEventListener('change', function () { if (all.checked) setG([]); else sum(); });
+        ones().forEach(function (x) { x.addEventListener('change', function () { all.checked = !ones().some(function (y) { return y.checked; }); sum(); }); });
+        dlg.querySelectorAll('.gd-quick [data-g]').forEach(function (b) { b.onclick = function () { setG(b.getAttribute('data-g') ? b.getAttribute('data-g').split(',') : []); }; });
+        dlg.addEventListener('change', sum);
+      })();
+      </script>
+    </section>
+
+    <section class="cmd cmd-nopbt">
+      <header><span class="cmd-ic">🚫</span><div><h3>Students absent from the examination</h3><p>No PBT (ABS): course by course, selected courses or all</p></div></header>
+      <div class="cmd-line">
+        <div class="seg small" role="radiogroup" aria-label="Look in">
+          <label><input type="radio" name="np_scope" value="ticked" checked><span>Selected courses</span></label>
+          <label><input type="radio" name="np_scope" value="all"><span>All in list</span></label></div></div>
+      <div class="cmd-line">
+        <div class="seg small" role="radiogroup" aria-label="How">
+          <label><input type="radio" name="np_layout" value="course" checked><span>A file per course (ZIP)</span></label>
+          <label><input type="radio" name="np_layout" value="one"><span>One file, a page per course</span></label>
+          <label><input type="radio" name="np_layout" value="list"><span>One list of all courses</span></label></div></div>
+      <div class="cmd-line"><div class="fmt">
+        <button class="fbtn pdf" name="action" value="nopbt_pdf">PDF</button>
+        <button class="fbtn word" name="action" value="nopbt_docx">Word</button>
+        <button class="fbtn xls" name="action" value="nopbt_xlsx">Excel</button></div></div>
+      <p class="cmd-note">Each course has a note: the students absent from that course and its lecturer to reach for a complaint, then S/N, Matric No. and Name. A course with nobody absent is left out.</p>
+    </section>
+
+    <section class="cmd cmd-fold">
+      <header><span class="cmd-ic">🗂</span><div><h3>Folders</h3><p>Group results your own way</p></div></header>
+      <div class="pick-row">
+        <select name="target" class="csel" id="fold_target"><option value="">Choose a folder…</option>{% for fo in folders %}<option value="{{ fo.id }}" {{ 'selected' if folder and folder.id==fo.id }}>{{ fo.name }} ({{ fo.n }})</option>{% endfor %}</select>
+        <button class="pbtn violet" name="action" value="new_folder" data-ask="Name of the new folder (selected results go into it):">＋ New</button></div>
+      <div class="tile-row">
+        <button class="tile" name="action" value="move" data-need="1" id="btn_move"><b>📁</b>Move here</button>
+        <button class="tile" name="action" value="copy" data-need="1"><b>📑</b>Copy here</button>
+        <button class="tile" name="action" value="rename_folder" data-ask="New name for the chosen folder:"><b>✏</b>Rename</button>
+        <button class="tile danger" name="action" value="delete_folder" data-confirm="Remove the chosen folder? The results inside stay saved."><b>✕</b>Remove</button>
+      </div>
+      <div class="cmd-line"><span class="cmd-lab">Export folder</span>
+        <div class="fmt">
+          <button class="fbtn pdf ghost" name="action" value="export_folder_pdf">PDF</button>
+          <button class="fbtn word ghost" name="action" value="export_folder_docx">Word</button>
+          <button class="fbtn xls ghost" name="action" value="export_folder_xlsx">Excel</button></div></div>
+    </section>
+
+    <section class="cmd cmd-tools">
+      <header><span class="cmd-ic">🛠</span><div><h3>Tools</h3><p>Correct and check saved results</p></div></header>
+      <div class="tool-list">
+        <a href="{{ url_for('saved_adjust') }}"><b>⚖</b><span>Adjust Saved Marks<small>add marks to chosen students</small></span><i>›</i></a>
+        <a href="{{ url_for('saved_edit_names') }}"><b>✏</b><span>Edit Matric / Name<small>fix a name everywhere</small></span><i>›</i></a>
+        <a href="{{ url_for('student_register') }}"><b>👥</b><span>Student Register<small>names by level & session</small></span><i>›</i></a>
+        {% if is_reviewer %}<a href="{{ url_for('accreditation') }}"><b>📊</b><span>Success Failure Rate<small>accreditation & All Grade</small></span><i>›</i></a>{% endif %}
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= floating action bar ================= -->
+  <div class="actbar" id="actbar" aria-live="polite">
+    <span class="ab-count"><b id="ab_n">0</b> selected</span>
+    <button class="ab-btn" name="action" value="restore">↩ Open</button>
+    <button class="ab-btn" name="action" value="export_sel_docx">📄 Word</button>
+    <button class="ab-btn" name="action" value="export_sel_pdf">🖨 PDF</button>
+    <button class="ab-btn" name="action" value="export_sel_xlsx">📊 Excel</button>
+    <button class="ab-btn" name="action" value="mt_sel">📋 Matric &amp; Total</button>
+    {% if folders %}<select class="ab-sel" id="ab_move" aria-label="Move to folder"><option value="">🗂 Move to folder…</option>{% for fo in folders %}<option value="{{ fo.id }}">{{ fo.name }}</option>{% endfor %}</select>{% endif %}
+    <button class="ab-btn red" name="action" value="delete" data-confirm="Delete the selected saved results? This cannot be undone.">🗑 Delete</button>
+    <button type="button" class="ab-x" id="ab_clear" title="Clear selection">✕</button>
+  </div>
+  <a class="back-link" href="{{ url_for('sheet_view', sheet_id=back, tab='results') if back else url_for('dashboard') }}">← Close</a>
+
+</form>
+
+<!-- v3.9: collate lecturers' results -->
+<form method="post" action="{{ url_for('saved_collate') }}" enctype="multipart/form-data" class="cmd cmd-collate" style="margin-top:1rem">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <header><span class="cmd-ic">📥</span><div><h3>Collate lecturer results</h3><p>bring in many lecturers' score sheets at once — Word, Excel or PDF</p></div></header>
+  <div class="collate-grid">
+    <div class="field"><label>Pick files (select many)</label><input type="file" name="files" multiple accept=".docx,.xlsx,.xls,.csv,.pdf" id="col-files"></div>
+    <div class="field"><label>…or pick a whole folder from this computer</label><input type="file" name="files" webkitdirectory directory multiple id="col-dir"><small class="muted" id="col-count"></small></div>
+    <div class="field"><label>File them into the folder</label><input name="folder" list="cfolders" placeholder="e.g. 2025/2026 Second Semester — HND II"><datalist id="cfolders">{% for fo in folders %}<option value="{{ fo.name }}">{% endfor %}</datalist></div>
+  </div>
+  <details class="collate-more"><summary>If a file's heading does not say it — use these</summary>
+    <div class="collate-grid">
+      <div class="field"><label>Session</label><input name="session" placeholder="2025/2026"></div>
+      <div class="field"><label>Semester</label><select name="semester"><option value="">from the file</option><option>First</option><option>Second</option></select></div>
+      <div class="field"><label>Level</label><select name="level"><option value="">from the file</option>{% for x in ['ND I','ND II','HND I','HND II'] %}<option>{{ x }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Mode</label><select name="programme"><option value="">from the file</option><option>Full Time</option><option>Part Time</option></select></div>
+    </div></details>
+  <div class="row" style="gap:.6rem;margin-top:.6rem"><button class="pbtn" style="--c:#0f766e" onclick="var a=document.getElementById('col-files').files.length+document.getElementById('col-dir').files.length; if(!a){alert('Pick the files or a folder first.');return false;}">📥 Collate into Load Saved Work</button>
+    <span class="cmd-note" style="margin:0">Course, session, semester, level and mode are read from each heading. Scores are kept exactly as given. A course already saved is replaced, not doubled; approved results are never touched.</span></div>
+</form>
+{% if is_reviewer %}{% set af = approve_folders() %}
+<form method="post" action="{{ url_for('saved_approve_all') }}" class="cmd cmd-approve" style="margin-top:1rem"
+      onsubmit="var o=this.folder_id.selectedOptions[0]; return o && o.value && confirm('Approve every result in “'+o.dataset.name+'”? They will be signed with your signature.')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <header><span class="cmd-ic">✅</span><div><h3>Approve all in a folder</h3><p>choose any folder — every result in it is approved and signed at once</p></div></header>
+  <div class="row" style="gap:.6rem;flex-wrap:wrap">
+    <select name="folder_id" style="min-width:320px;max-width:100%" required><option value="">— choose the folder —</option>
+      {% for fo in af %}<option value="{{ fo.id }}" data-name="{{ fo.name }}" {{ 'selected' if folder and folder.id == fo.id }}>{{ fo.name }} — {{ fo.n }} result(s){% if fo.waiting %}, {{ fo.waiting }} to approve{% else %}, all approved{% endif %}{% if fo.owner != me.full_name %} · {{ fo.owner }}{% endif %}</option>{% endfor %}</select>
+    <button class="pbtn" style="--c:#1B6B3A">✅ Approve all in this folder</button></div>
+  <p class="cmd-note">Results you collated (your own drafts) and results lecturers have submitted are approved. A lecturer's unsubmitted draft is left for them to submit. Already-approved results are not touched.</p>
+</form>{% endif %}
+<script>(function(){ var d=document.getElementById('col-dir'), c=document.getElementById('col-count'); if(!d) return;
+  d.addEventListener('change',function(){ var n=[].filter.call(d.files,function(f){ return /\.(docx|xlsx|xls|csv|pdf)$/i.test(f.name); }).length; c.textContent=n+' result file(s) in that folder'; }); })();</script>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var form=document.getElementById('sw'), panel=document.getElementById('lsw');
+  var rows=[].slice.call(panel.querySelectorAll('.lsw-row')), last=null;
+  function shown(tr){ return tr.offsetParent!==null; }
+  function setSel(tr,on){ tr.classList.toggle('sel',on); tr.querySelector('.pick').checked=on;
+    rows.forEach(function(o){ if(o!==tr&&o.dataset.id===tr.dataset.id){ o.classList.toggle('sel',on); o.querySelector('.pick').checked=false; } }); }
+  function info(){ var ids={}, n; rows.forEach(function(r){ if(r.classList.contains('sel')) ids[r.dataset.id]=1; }); n=Object.keys(ids).length;
+    document.getElementById('selinfo').innerHTML=n?'<b>'+n+'</b> selected':'Nothing selected'; panel.classList.toggle('has-sel',n>0);
+    document.getElementById('ab_n').textContent=n; document.getElementById('actbar').classList.toggle('show',n>0);
+    document.body.classList.toggle('with-actbar',n>0);
+    document.querySelectorAll('[data-need]').forEach(function(b){ b.classList.toggle('dim',!n); }); }
+  document.getElementById('ab_clear').addEventListener('click',function(){ rows.forEach(function(r){ setSel(r,false); }); info(); });
+  var abm=document.getElementById('ab_move');
+  if(abm) abm.addEventListener('change',function(){ if(!abm.value) return; document.getElementById('fold_target').value=abm.value;
+    document.getElementById('btn_move').click(); abm.value=''; });
+  var touch=window.matchMedia('(pointer:coarse)').matches;
+  rows.forEach(function(tr){
+    tr.addEventListener('click',function(e){
+      if(e.shiftKey&&last){ var vis=rows.filter(shown), a=vis.indexOf(last), b=vis.indexOf(tr);
+        if(a>-1&&b>-1){ var lo=Math.min(a,b), hi=Math.max(a,b); if(!(e.ctrlKey||e.metaKey)) rows.forEach(function(r){ setSel(r,false); });
+          vis.slice(lo,hi+1).forEach(function(r){ setSel(r,true); }); info(); return; } }
+      if(e.ctrlKey||e.metaKey||touch||e.target.classList.contains('pick')) setSel(tr,!tr.classList.contains('sel'));
+      else { rows.forEach(function(r){ if(r!==tr) setSel(r,false); }); setSel(tr,true); }
+      last=tr; info(); });
+    tr.addEventListener('dblclick',function(){ location=tr.dataset.open; });
+    tr.addEventListener('keydown',function(e){ if(e.key==='Enter') location=tr.dataset.open;
+      if(e.key===' '){ e.preventDefault(); setSel(tr,!tr.classList.contains('sel')); last=tr; info(); }
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); var vis=rows.filter(shown), i=vis.indexOf(tr)+(e.key==='ArrowDown'?1:-1);
+        if(vis[i]){ vis[i].focus(); if(!e.shiftKey) rows.forEach(function(r){ setSel(r,false); }); setSel(vis[i],true); last=vis[i]; info(); } } });
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Delete'||/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName)) return;
+    if(!panel.querySelector('.lsw-row.sel')) return;
+    var b=form.querySelector('button[value=delete]'); if(b) b.click(); });
+  document.getElementById('all').addEventListener('click',function(){
+    var vis=rows.filter(shown), on=!vis.every(function(r){ return r.classList.contains('sel'); });
+    vis.forEach(function(r){ setSel(r,on); }); info(); });
+  document.getElementById('clearsel').addEventListener('click',function(){ rows.forEach(function(r){ setSel(r,false); }); info(); });
+  panel.querySelectorAll('.lsw-group').forEach(function(g){
+    var fold=g.querySelector('.lsw-fold');
+    fold.addEventListener('click',function(){ var open=fold.getAttribute('aria-expanded')!=='false';
+      fold.setAttribute('aria-expanded',open?'false':'true'); g.classList.toggle('closed',open); });
+    g.querySelector('.gsel').addEventListener('click',function(){ var rs=[].slice.call(g.querySelectorAll('.lsw-row')).filter(function(r){ return r.style.display!=='none'; });
+      var on=!rs.every(function(r){ return r.classList.contains('sel'); }); rs.forEach(function(r){ setSel(r,on); }); info(); });
+  });
+  document.getElementById('find').addEventListener('input',function(){
+    var q=this.value.trim().toLowerCase();
+    panel.querySelectorAll('.lsw-group').forEach(function(g){ var any=0;
+      g.querySelectorAll('.lsw-row').forEach(function(tr){ var ok=!q||q.split(/\s+/).every(function(w){ return tr.dataset.q.indexOf(w)>-1; });
+        tr.style.display=ok?'':'none'; if(ok) any++; });
+      g.style.display=any?'':'none'; g.classList.toggle('searching',!!q); }); });
+  var z=1; try{ z=parseFloat(localStorage.getItem('lswZoom'))||1; }catch(e){}
+  function zoom(){ panel.style.setProperty('--lsw-z',z); try{ localStorage.setItem('lswZoom',z); }catch(e){} }
+  panel.querySelectorAll('[data-z]').forEach(function(b){ b.addEventListener('click',function(){ z=Math.max(.8,Math.min(1.5,Math.round((z+.1*b.dataset.z)*10)/10)); zoom(); }); }); zoom();
+  form.addEventListener('submit',function(e){
+    var b=e.submitter; if(!b) return;
+    if(b.dataset.need && !panel.querySelector('.lsw-row.sel')){ e.preventDefault();
+      panel.scrollIntoView({behavior:'smooth',block:'start'}); panel.classList.add('nudge'); setTimeout(function(){ panel.classList.remove('nudge'); },900); return; }
+    if(b.dataset.confirm){ var n=panel.querySelectorAll('.lsw-row.sel').length;
+      if(!confirm(b.dataset.confirm+(n&&b.value==='delete'?'\n\n('+n+' selected)':''))){ e.preventDefault(); return; } }
+    if(b.dataset.ask){ var v=prompt(b.dataset.ask,''); if(!v){ e.preventDefault(); return; } document.getElementById('folder_name').value=v; }
+  });
+  info();
+})();
+</script>
+{% endblock %}

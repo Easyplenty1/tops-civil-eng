@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Activity log</h1>
+<div class="table-wrap"><table>
+  <thead><tr><th>When</th><th>User</th><th>Action</th><th>Sheet</th><th>Detail</th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr><td style="white-space:nowrap">{{ r.at }}</td><td>{{ r.username }}</td><td>{{ r.action }}</td>
+      <td>{% if r.sheet_id %}<a href="{{ url_for('sheet_view', sheet_id=r.sheet_id) }}">#{{ r.sheet_id }}</a>{% endif %}</td><td>{{ r.detail }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No activity yet.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

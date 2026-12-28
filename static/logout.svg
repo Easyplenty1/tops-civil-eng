@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Logout">
+  <defs>
+    <linearGradient id="lg-r" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E5393A"/><stop offset=".55" stop-color="#C21D20"/><stop offset="1" stop-color="#8E0F12"/>
+    </linearGradient>
+    <linearGradient id="lg-g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="112" height="112" rx="24" fill="#7A0B0E"/>
+  <rect x="7" y="6" width="106" height="107" rx="21" fill="url(#lg-r)"/>
+  <path d="M14 30 Q14 12 32 12 H88 Q106 12 106 30 V44 Q60 60 14 44 Z" fill="url(#lg-g)"/>
+  <g fill="none" stroke="#fff" stroke-width="8.5" stroke-linecap="round">
+    <path d="M44 34 A25 25 0 1 0 76 34"/>
+    <path d="M60 22 V52"/>
+  </g>
+  <text x="60" y="101" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="20" fill="#fff" letter-spacing=".5">LOGOUT</text>
+</svg>

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Secure address · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth"><div class="auth-card" style="max-width:640px">
+  <div class="auth-top"><h1>🔐 Secure address</h1><p>For fingerprint / face sign-in and the camera</p></div>
+  <div class="auth-body">
+    {% if domain %}<h3 style="margin-top:0">🌐 Department address (nothing to install)</h3>
+    <p>Open <a href="{{ domain }}/login"><b>{{ domain }}</b></a> on this phone or PC. It is secure straight away.</p>{% endif %}
+    <h3 {% if not domain %}style="margin-top:0"{% endif %}>🏠 Local address: {{ local }}</h3>
+    <p>Install the app's certificate <b>once</b> on each phone or PC, then open <a href="{{ local }}/login">{{ local }}</a>.</p>
+    <p><a class="btn green" href="{{ url_for('pk_ca') }}">⬇ Download the certificate (tops-ca.crt)</a></p>
+    <details open><summary><b>Android</b></summary><ol>
+      <li>Download the certificate above.</li>
+      <li>Settings → Security (or "Security &amp; privacy") → More security settings → Encryption &amp; credentials → <b>Install a certificate</b> → <b>CA certificate</b> → Install anyway.</li>
+      <li>Choose <b>tops-ca.crt</b> from Downloads. (Search Settings for "certificate" if the menu names differ.)</li></ol></details>
+    <details><summary><b>iPhone / iPad</b></summary><ol>
+      <li>Open this page in <b>Safari</b> and download the certificate. Tap Allow.</li>
+      <li>Settings → <b>Profile Downloaded</b> → Install (enter your passcode).</li>
+      <li>Settings → General → About → <b>Certificate Trust Settings</b> → turn on "{{ ca_name }}".</li></ol></details>
+    <details><summary><b>Windows PC</b></summary><ol>
+      <li>Download the certificate and double-click it → <b>Install Certificate</b>.</li>
+      <li>Choose <b>Local Machine</b> (or Current User) → "Place all certificates in the following store" → Browse → <b>Trusted Root Certification Authorities</b> → OK → Next → Finish → Yes.</li>
+      <li>Close and open the browser again.</li></ol></details>
+    <p class="muted small">The certificate only makes this app's address trusted. It is the app's own, named "{{ ca_name }}".</p>
+    {% if qr %}<div class="pk-qr">{% for q in qr %}<div><div>{{ q.svg|safe }}</div><b>{{ q.label }}</b><br><span class="small">{{ q.url }}</span></div>{% endfor %}</div>{% endif %}
+    <p class="muted small">If the phone cannot open the local address, the WiFi router does not know the name: use the department address, or ask the Admin.</p>
+    <p><a href="{{ url_for('login') }}">← Back to sign in</a></p>
+  </div></div></div>
+{% endblock %}

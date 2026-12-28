@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>⚑ Student complaints</h1></div>
+<nav class="tabs"><a href="?st=open" class="{{ 'on' if st=='open' }}">Not solved</a><a href="?st=solved" class="{{ 'on' if st=='solved' }}">Solved</a><a href="?st=all" class="{{ 'on' if st=='all' }}">All</a></nav>
+<div class="tab-body"><div class="card">
+  {% if rows %}<div class="table-wrap"><table class="al-t"><thead><tr><th>Student</th><th>Course</th><th class="c">Score</th><th>Problem</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for c in rows %}<tr><td><b>{{ c.matric }}</b><br><small>{{ c.name }}</small></td><td><b>{{ c.code }}</b> {{ c.level }}<br><small class="muted">{{ c.semester }} {{ c.session }}</small></td>
+    <td class="c">{{ c.score or 'ABS' }}</td><td><small>{{ c.reason[:140] }}</small></td><td><span class="cp-st {{ c.status }}">{{ ST[c.status] }}</span><br><small class="muted">{{ c.updated_at[:16] }}</small></td>
+    <td><a class="btn small green" href="{{ url_for('complaint_view', cid=c.id) }}">Open</a></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted" style="margin:0">No complaints here.</p>{% endif %}
+</div></div>
+{% endblock %}

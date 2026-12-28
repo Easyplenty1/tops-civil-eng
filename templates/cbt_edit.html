@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">🖥</span><div><h1>{{ p.code }} — {{ p.title }} · CBT</h1>
+    <p>{{ level_text(p.cls) }} · {{ p.semester }} Semester {{ p.session }} · prepared by <b>{{ p.owner_name }}</b></p></div></div>
+  <a class="al-link" href="{{ url_for('cbt_list', session=p.session, semester=p.semester) }}">← CBT questions</a>
+</div>
+<div class="ex-bar">
+  <span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>
+  <span class="cbt-count {{ 'ok' if qs|length >= target else '' }}"><b>{{ qs|length }}</b> question{{ 's' if qs|length != 1 }} <small>(expected {{ target }} or more)</small></span>
+  {% if p.orig_fmt %}<span class="orig-tag">📎 Uploaded {{ p.orig_fmt }} · {{ (p.orig_at or '')[:16] }}</span> <a class="al-link" href="{{ url_for('cbt_export', pid=p.id, fmt='orig') }}">original</a>{% endif %}
+  <span class="spacer"></span>
+  {% if qs %}<span class="al-exp">Download: <a class="fbtn xls" href="{{ url_for('cbt_export', pid=p.id, fmt='xlsx') }}">{{ p.code }}.xlsx</a></span>{% endif %}
+</div>
+{% if p.comment and p.status in ('RETURNED','APPROVED') %}<div class="ex-comment">💬 <b>{{ p.reviewed_by }}</b>: {{ p.comment }}</div>{% endif %}
+{% if undo and not locked %}<form method="post" action="{{ url_for('cbt_undo', pid=p.id) }}" class="ex-undo no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">Last change: <b>{{ undo.what }}</b>. <button class="btn small ghost">↶ Undo</button></form>{% endif %}
+{% if p.status == 'SUBMITTED' and not p.copy_of %}{% if can_unsend(p, 'cbt') %}<div class="flash ok"><form method="post" action="{{ url_for('unsend', kind='cbt', rid=p.id) }}" style="display:inline" class="no-draft" onsubmit="return confirm('Cancel sending? The HOD has not opened it yet; it comes back to you as a Draft.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small red">↩ Cancel sending</button></form> The HOD has not opened it yet: cancel to change it and send again.</div>{% elif seen_when(p) %}<div class="flash">👁 The HOD opened it {{ seen_when(p) }}: to change it, ask the HOD to return it.</div>{% endif %}{% endif %}
+{% if locked %}<div class="flash warn">These questions are with the HOD / Examiner{{ ' and approved' if p.status == 'APPROVED' }} — they cannot be changed now.</div>{% endif %}
+{% if p.copy_of %}<div class="flash ok fl-copy">📁 This is a <b>copy</b> kept in your Saved work — change it freely; it is not sent to the HOD / Examiner. <a href="{{ url_for('exam_files', kind='cbt') }}">Open Saved work</a></div>{% endif %}
+{% if editor and p.status in ('SUBMITTED','APPROVED','RETURNED') and not p.copy_of %}
+<form method="post" class="card ex-review no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <h3 style="margin:0 0 .4rem">Review</h3>
+  <textarea name="comment" rows="2" placeholder="Comment for the lecturer (required when returning)"></textarea>
+  <div class="row" style="gap:.4rem;margin-top:.4rem"><button class="pbtn" style="--c:#1B6B3A" name="action" value="approve">✓ Approve</button>
+    <button class="pbtn ghost" style="--c:#b42318" name="action" value="return">↩ Return for correction</button></div>
+</form>{% endif %}
+{% if problems %}<div class="cbt-probs"><b>⚠ {{ problems|length }} thing{{ 's' if problems|length != 1 }} to fix before submitting:</b><ul>{% for x in problems[:30] %}<li>{{ x }}</li>{% endfor %}</ul>{% if problems|length > 30 %}<small>… and {{ problems|length - 30 }} more</small>{% endif %}</div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" id="cbt-form">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset {{ 'disabled' if locked }} style="border:0;padding:0;margin:0">
+<div class="grid g2 cbt-in">
+  <div class="card">
+    <h3 style="margin-top:0">📄 Upload — PDF, Word or Excel</h3>
+    <input type="file" id="cbt-file" accept=".pdf,.docx,.xlsx,.xlsm,.txt">
+    <p class="muted" style="font-size:.8rem;margin:.4rem 0">Headings in the file are not needed. Each question with its options (a)–(d) and the answer ("Answer: b"), or the department's CBT Excel (Q / A / A / A / A with TRUE), or an Excel table Question | A | B | C | D | Answer.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">📋 Paste / type many at once</h3>
+    <textarea id="cbt-paste" rows="5" class="ex-body" placeholder="1. CAD stands for Computer Aided ...............
+(a) Data (b) Design/Drafting
+(c) Analysis (d) Drawing only
+Answer: b"></textarea>
+  </div>
+</div>
+<div class="row cbt-how">
+  <input type="hidden" name="how" value="add">
+  <button type="button" class="pbtn" style="--c:#0f766e" id="cbt-read">👁 Read and preview</button>
+  {% if past %}<a class="pbtn ghost" style="--c:#0f766e" href="#" onclick="document.getElementById('cbt-past').classList.toggle('on');return false">♻ From past CBT papers</a>{% endif %}
+</div>
+</fieldset>
+{% if past %}<div id="cbt-past" class="cbt-past"><b>Pick past papers to take questions from:</b>
+  {% for r in past %}<label class="chk"><input type="checkbox" class="cbt-src" value="{{ r.id }}"> {{ r.code }} · {{ r.session }} {{ r.semester }}</label>{% endfor %}
+  <button type="button" class="btn small" onclick="var s=[].map.call(document.querySelectorAll('.cbt-src:checked'),function(x){return 'src='+x.value}).join('&');if(!s){alert('Tick at least one paper');return}location='{{ url_for('cbt_reuse', pid=p.id) }}?'+s">Show their questions</button></div>{% endif %}
+
+<input type="hidden" name="incoming" value=""><input type="hidden" name="incoming_what" value="">
+<div id="cbt-incoming" class="cbt-incoming" hidden></div>
+<h3 class="cbt-h">✏ The questions <small class="muted">— type, correct or remove; tick the correct option</small></h3>
+<input type="hidden" name="count" value="{{ qs|length }}">
+<fieldset {{ 'disabled' if locked }} style="border:0;padding:0;margin:0">
+<div class="cbt-list">
+{% for q in qs %}{% set i = loop.index0 %}
+  <div class="cbt-q {{ 'bad' if q.ans is none or q.opts|select|list|length < 4 }}" id="q{{ i }}">
+    <div class="cbt-qh"><b>{{ loop.index }}.</b>
+      <textarea name="q_{{ i }}" rows="2" placeholder="The question">{{ q.q }}</textarea>
+      <label class="cbt-del" title="Remove this question"><input type="checkbox" name="del_{{ i }}" value="1"> 🗑</label></div>
+    <div class="cbt-opts">
+    {% for j in range(4) %}<label class="cbt-o {{ 'right' if q.ans == j }}"><input type="radio" name="ans_{{ i }}" value="{{ j }}" {{ 'checked' if q.ans == j }} title="Correct answer">
+      <span>({{ 'abcd'[j] }})</span><input type="text" name="o_{{ i }}_{{ j }}" value="{{ q.opts[j] if q.opts|length > j else '' }}" placeholder="option {{ 'abcd'[j] }}"></label>{% endfor %}
+    </div>
+    <div class="cbt-fig"><input type="hidden" name="fig_{{ i }}" value="{{ q.fig }}">
+      {% if q.fig %}<img src="{{ url_for('cbt_fig', pid=p.id, name=q.fig) }}" alt=""> <label class="chk"><input type="checkbox" onchange="this.closest('.cbt-fig').querySelector('input[type=hidden]').value=this.checked?'':'{{ q.fig }}'"> remove the drawing</label>{% endif %}
+      <label class="muted">✏ drawing: <input type="file" name="figup_{{ i }}" accept="image/*"></label></div>
+  </div>
+{% endfor %}
+</div>
+<div class="row cbt-actions">
+  <select name="add_blank" class="csel" style="width:auto"><option value="">＋ Add blank questions…</option>{% for n in (1,5,10,20) %}<option value="{{ n }}">＋ {{ n }} blank question{{ 's' if n > 1 }}</option>{% endfor %}</select>
+  <button class="pbtn" style="--c:#1e3a8a" name="action" value="save">💾 Save</button>
+  {% if mine and p.status != 'APPROVED' and not p.copy_of %}<button class="pbtn" style="--c:#1B6B3A" name="action" value="submit" onclick="return confirm('Send the CBT questions to the HOD / Examiner / Admin?')">📨 Submit to HOD / Examiner</button>{% endif %}
+  {% if qs %}<button class="pbtn ghost" style="--c:#b42318" name="clear" value="1" onclick="return confirm('Remove ALL the questions? (You can press Undo afterwards.)')">🗑 Remove all</button>{% endif %}
+</div>
+</fieldset>
+</form>
+
+<h3 class="cbt-h">👁 Preview — exactly as the CBT Excel ({{ p.code }}.xlsx) <span id="cbt-unsaved" class="xp-live" hidden>● changed — not saved yet</span></h3>
+<div class="table-wrap cbt-xl"><table id="cbt-xl" data-title="{{ title_line }}"></table></div>
+<script>
+(function () {
+  var form = document.getElementById('cbt-form'), xl = document.getElementById('cbt-xl');
+  function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function rows(qs, title) {
+    var h = '<tr><td class="a"></td><td class="b"><b>' + esc(title) + '</b></td><td class="g"></td></tr>';
+    qs.forEach(function (q) {
+      h += '<tr class="qrow"><td class="a">Q</td><td class="b">' + esc(q.q) + (q.fig ? ' <span class="muted">[drawing]</span>' : '') + '</td><td class="g"></td></tr>';
+      for (var j = 0; j < 4; j++) h += '<tr><td class="a">A</td><td class="b">' + esc((q.opts || [])[j] || '') + '</td><td class="g">' + (q.ans === j ? 'TRUE' : '') + '</td></tr>';
+    });
+    return h;
+  }
+  function fromPage() {          // the questions as they are typed on the page now
+    var out = [];
+    form.querySelectorAll('.cbt-q').forEach(function (box, i) {
+      var del = box.querySelector('input[name=del_' + i + ']'); if (del && del.checked) return;
+      var q = { q: (box.querySelector('textarea[name=q_' + i + ']') || {}).value || '', opts: [], ans: null,
+                fig: (box.querySelector('input[name=fig_' + i + ']') || {}).value };
+      for (var j = 0; j < 4; j++) q.opts.push((box.querySelector('input[name=o_' + i + '_' + j + ']') || {}).value || '');
+      var r = box.querySelector('input[name=ans_' + i + ']:checked'); if (r) q.ans = +r.value;
+      q.q = q.q.replace(/(\.\s?){3,}|_{3,}|…+/g, '...............');
+      if (q.q.trim() || q.opts.some(function (o) { return o.trim(); })) out.push(q);
+    });
+    return out;
+  }
+  function draw(changed) { if (xl) xl.innerHTML = rows(fromPage(), xl.dataset.title); var u = document.getElementById('cbt-unsaved'); if (u && changed) u.hidden = false; }
+  draw(false);
+  form.addEventListener('input', function (e) { if (e.target.closest('.cbt-list')) draw(true); });
+  form.addEventListener('change', function (e) { if (e.target.closest('.cbt-list')) draw(true); });
+  // read a file / pasted text -> preview first; saved only on "Add" / "Replace"
+  var box = document.getElementById('cbt-incoming'), btn = document.getElementById('cbt-read');
+  if (btn) btn.addEventListener('click', function () {
+    var file = document.getElementById('cbt-file'), paste = document.getElementById('cbt-paste');
+    var fd = new FormData(); fd.append('csrf', form.querySelector('input[name=csrf]').value);
+    if (file.files.length) fd.append('file', file.files[0]);
+    else if (paste.value.trim()) fd.append('paste', paste.value);
+    else { alert('Choose a file or paste the questions first.'); return; }
+    box.hidden = false; box.innerHTML = '⏳ Reading …';
+    fetch('{{ url_for("cbt_read", pid=p.id) }}', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { box.innerHTML = '⚠ ' + esc(j.error); return; }
+        box.innerHTML = '<div class="ci-top">👁 <b>' + j.questions.length + ' question' + (j.questions.length > 1 ? 's' : '') + '</b> read — <b>not saved yet</b>. Check them below, then:' +
+          ' <button type="button" class="pbtn" style="--c:#0f766e" data-how="add">＋ Add them to my questions</button>' +
+          ' <button type="button" class="pbtn ghost" style="--c:#b45309" data-how="replace">⟲ Replace my questions with them</button>' +
+          ' <button type="button" class="btn small ghost" data-how="no">✖ Discard</button></div>' +
+          (j.problems.length ? '<div class="cbt-probs"><b>⚠ To fix after adding:</b><ul>' + j.problems.slice(0, 20).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' : '') +
+          '<div class="table-wrap cbt-xl"><table>' + rows(j.questions, j.title) + '</table></div>';
+        box.querySelectorAll('[data-how]').forEach(function (b) { b.onclick = function () {
+          if (b.dataset.how === 'no') { box.hidden = true; box.innerHTML = ''; return; }
+          form.querySelector('input[name=incoming]').value = JSON.stringify(j.questions);
+          form.querySelector('input[name=incoming_what]').value = j.what;
+          form.querySelector('input[name=how]').value = b.dataset.how;
+          var act = document.createElement('input'); act.type = 'hidden'; act.name = 'action'; act.value = 'save'; form.appendChild(act);
+          form.submit();
+        }; });
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }).catch(function () { box.innerHTML = '⚠ Could not read it.'; });
+  });
+})();
+document.querySelectorAll('.cbt-o input[type=radio]').forEach(function (r) { r.addEventListener('change', function () {
+  r.closest('.cbt-opts').querySelectorAll('.cbt-o').forEach(function (l) { l.classList.toggle('right', l.contains(r) && r.checked); }); }); });
+</script>
+{% endblock %}

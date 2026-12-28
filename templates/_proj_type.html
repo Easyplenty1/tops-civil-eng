@@ -1,0 +1,14 @@
+{# v3.9 — course type switch (Step 2) #}
+<div class="proj-type card">
+  <div class="row" style="gap:.8rem;align-items:center;flex-wrap:wrap">
+    <b>🎓 Course type</b>
+    <span class="ptype {{ 'on' if not is_proj }}">Standard — CA / TEST / CBT / PBT</span>
+    <span class="ptype {{ 'on' if is_proj }}">Project — total from assessors</span>
+    <span class="spacer"></span>
+    {% if editable %}<form method="post" action="{{ url_for('sheet_project', sheet_id=s.id) }}" style="margin:0"
+      onsubmit="return confirm('{{ 'Switch to STANDARD? The project totals are kept as the starting Totals.' if is_proj else 'Switch to PROJECT? The students stay; their present Total is kept as a starting single total.' }}')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="course_type" value="{{ 'STANDARD' if is_proj else 'PROJECT' }}">
+      <button class="btn small {{ 'ghost' if is_proj else '' }}">{{ '↩ Use Standard' if is_proj else '🎓 This is a project course' }}</button></form>{% endif %}
+  </div>
+  {% if not is_proj %}<small class="muted">Final-year project, seminar or SIWES scored by a supervisor / panel? Make it a project course: the score sheet keeps the same official format.</small>{% endif %}
+</div>

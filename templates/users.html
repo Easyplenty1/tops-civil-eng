@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Staff accounts</h1>
+{% macro role_opts(sel) %}{% for k in can_give %}<option value="{{ k }}" {{ 'selected' if k == sel }}>{{ ROLES[k] }}{% if k in holders and holders[k] %} — now {{ holders[k] }}{% endif %}</option>{% endfor %}{% endmacro %}
+{% if pending %}
+<div class="card acc-pending">
+  <h2>⏳ Waiting for approval ({{ pending|length }})</h2>
+  <p class="muted" style="margin-top:0">These people filled "Create a lecturer account" on the sign-in page. Approve with the right role, or reject. Only one HOD, one Examiner and one Project Coordinator is allowed — giving one of those roles makes the present holder a Lecturer.</p>
+  <ul class="list">
+  {% for u in pending %}
+    <li><div class="grow"><b>{{ u.full_name }}</b> <small class="muted">@{{ u.username }}</small><br><small class="muted">asked {{ (u.created_at or '')[:16] }}</small></div>
+      <form method="post" class="row" style="gap:.4rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="uid" value="{{ u.id }}">
+        <select name="role">{{ role_opts('lecturer') }}</select>
+        <button class="btn small green" name="action" value="approve">✓ Approve</button>
+        <button class="btn small red" name="action" value="reject" onclick="return confirm('Reject and remove this request?')">✗ Reject</button></form></li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+<form class="card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+  <h2>Add a staff member</h2>
+  <div class="form-grid">
+    <div class="field"><label>Full name</label><input type="text" name="full_name" required></div>
+    <div class="field"><label>Username</label><input type="text" name="username" autocapitalize="none" required></div>
+    <div class="field"><label>Temporary password</label><input type="text" name="password" required minlength="4"></div>
+    <div class="field"><label>Role</label><select name="role">{{ role_opts('lecturer') }}</select></div>
+  </div>
+  <button class="btn green">Create account</button>
+  <small class="muted">They will be asked to change the password at first sign-in. One HOD, one Examiner and one Project Coordinator only — {{ 'you give every role' if me.role == 'admin' else 'you (HOD) give Lecturer, Examiner and Project Coordinator' }}.</small>
+</form>
+
+<div class="card">
+  <h2>All accounts ({{ users|length }})</h2>
+  <ul class="list">
+  {% for u in users %}
+    <li>
+      <div class="grow"><b>{{ u.full_name }}</b> <small class="muted">@{{ u.username }}</small><br>
+        <small>{{ ROLES[u.role] }} · {{ u.n }} sheet(s){% if u.must_change %} · must change password{% endif %}</small></div>
+      {% if me.role=='admin' or u.role!='admin' %}
+      <details><summary class="btn ghost small">Manage</summary>
+        <div style="padding:.6rem 0;display:grid;gap:.5rem;min-width:240px">
+          <form method="post" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="uid" value="{{ u.id }}"><input type="hidden" name="action" value="reset">
+            <input type="text" name="password" placeholder="New password" minlength="4" required style="flex:1"><button class="btn small">Reset</button></form>
+          {% if u.role != 'admin' and (me.role == 'admin' or u.role != 'hod') %}
+          <form method="post" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="uid" value="{{ u.id }}"><input type="hidden" name="action" value="role">
+            <select name="role" style="flex:1">{{ role_opts(u.role) }}</select><button class="btn small green">Set role</button></form>
+          {% endif %}
+          {% if me.role=='admin' %}
+          {% if u.id != me.id %}
+          <form method="post" onsubmit="return confirm('Delete {{ u.username }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="uid" value="{{ u.id }}"><input type="hidden" name="action" value="delete">
+            <button class="btn small red">Delete account</button></form>
+          {% endif %}{% endif %}
+        </div>
+      </details>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% if me.role == 'admin' %}
+<div class="card" id="access">
+  <h2>🔐 Who may see and use</h2>
+  <p class="muted" style="margin-top:0">Tick the staff who can open <b>Broadsheet &amp; GPA</b> and <b>Detail Result Sheet</b>. Anyone not ticked will not see them in the menu and cannot open them. {% if perm.bs is none and perm.detail is none %}<b>Not set yet — everybody can use both until you save here.</b>{% endif %}</p>
+  <form method="post" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="access">
+    <div class="table-wrap"><table class="al-t acc-t"><thead><tr><th>Staff</th><th>Role</th>
+      {% for k, label in PERMS.items() %}<th class="c">{{ label }}<br><label class="chk" style="font-weight:400;font-size:.75rem"><input type="checkbox" onchange="document.querySelectorAll('.p-{{ k }}').forEach(function(b){b.checked=this.checked}.bind(this))"> all</label></th>{% endfor %}</tr></thead><tbody>
+    {% for u in users if u.role != 'admin' %}<tr><td><b>{{ u.full_name }}</b> <small class="muted">@{{ u.username }}</small></td><td>{{ ROLES[u.role] }}</td>
+      {% for k in PERMS %}<td class="c"><input type="checkbox" class="p-{{ k }}" name="{{ k }}_{{ u.id }}" {{ 'checked' if perm[k] is none or u.id in perm[k] }} style="width:1.2rem;height:1.2rem"></td>{% endfor %}</tr>
+    {% endfor %}</tbody></table></div>
+    <button class="btn green" style="margin-top:.6rem">Save who may use them</button>
+    <small class="muted">You (the Admin) always have both.</small>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

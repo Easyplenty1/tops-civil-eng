@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🛡 Automatic backups</h1>
+{% set with_form = true %}{% include '_backup_places.html' %}
+<div class="card" style="border-left:5px solid var(--green, #1d7a46)">
+  <p style="margin-top:0">Everybody's work — accounts, every saved result, Tab 2 percentages and max limits, Tab 3 marks,
+  signatures, folders, Student Register, settings and logo — is kept in one permanent data folder on this PC:</p>
+  <p class="mono" style="font-size:1rem"><b>{{ data_dir }}</b></p>
+  <p class="muted">New versions of the app use this same folder, so updating never loses anything. Signing out never loses anything.</p>
+  <ul class="muted" style="font-size:.9rem;padding-left:1.1rem">
+    <li>A full backup is made automatically <b>every time someone signs out</b>, <b>every {{ every }} minutes</b> while the app runs, and when the app starts — only when something has changed.</li>
+    <li>The newest <b>{{ keep }}</b> are kept in <span class="mono">{{ folder }}</span>; older ones are removed by themselves.</li>
+    <li>Still download a backup to a flash drive or Google Drive from <a href="{{ url_for('backups_page') }}">Backup &amp; Restore</a> — an automatic backup on the same PC does not help if the PC itself is lost.</li>
+  </ul>
+  <form method="post" action="{{ url_for('auto_backup_now') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn green">🔄 Make a backup now</button></form>
+</div>
+
+<div class="card">
+  <h2>Saved automatic backups ({{ files|length }})</h2>
+  {% if files %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Made</th><th>When</th><th class="num">Size</th><th></th></tr></thead>
+    <tbody>
+    {% for f in files %}
+      <tr><td>{{ f.when.strftime('%a %d %b %Y, %H:%M:%S') }}</td>
+          <td>{{ {'logout':'at sign-out','timer':'every '~every~' min','start':'app started','manual':'made by hand','before_restore':'just before a restore'}.get(f.reason, f.reason) }}</td>
+          <td class="num">{{ '%.0f'|format(f.size/1024) }} KB</td>
+          <td class="row" style="gap:.4rem;justify-content:flex-end">
+            <a class="btn ghost small" href="{{ url_for('auto_backup_get', name=f.name) }}">⬇ Download</a>
+            <form method="post" action="{{ url_for('auto_backup_restore') }}"
+                  onsubmit="return confirm('Put EVERYTHING back exactly as it was on {{ f.when.strftime('%d %b %Y %H:%M') }}?\n\nWork done after that time will be replaced. (The current state is saved first as a before_restore backup, so this can be undone.)')">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ f.name }}">
+              <button class="btn small">♻ Restore</button></form></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<p class="muted">No automatic backup yet — one is made at the next sign-out, or press “Make a backup now”.</p>{% endif %}
+</div>
+{% endblock %}

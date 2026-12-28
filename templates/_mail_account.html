@@ -1,0 +1,19 @@
+{# 3.0 Nov: 📧 my email (staff) #}
+<div class="card" id="email">
+  <h2>📧 My email</h2>
+  <p class="muted" style="margin-top:0">Copies of your results go to your own email: with <b>📧 Email me</b> on a result, and each time you send a result to the HOD. The app keeps everything on this PC as before; the email is an extra copy you can open anywhere.</p>
+  {% if not mail_ready() %}<p class="flash warn">The Admin has not set up the app's email account yet (📧 Email setup).</p>{% endif %}
+  {% if me.email and me.email_ok %}
+    <p>✔ <b>{{ me.email }}</b> is confirmed.</p>
+    <form method="post" action="{{ url_for('account_email') }}" style="margin-bottom:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="prefs">
+      <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="mail_on_send" value="1" {{ 'checked' if me.mail_on_send }} onchange="this.form.submit()"> Email me a PDF copy each time I send a result to the HOD</label></form>
+    <form method="post" action="{{ url_for('account_email') }}" onsubmit="return confirm('Remove this email?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="remove"><button class="btn ghost small">Remove / change email</button></form>
+  {% else %}
+    <form method="post" action="{{ url_for('account_email') }}" class="row" style="gap:.5rem;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="code">
+      <input type="email" name="email" required placeholder="you@gmail.com" value="{{ (session.mail_code or {}).email or '' }}" style="min-width:16rem" autocomplete="email">
+      <button class="btn green">Send me a code</button></form>
+    {% if session.mail_code %}<form method="post" action="{{ url_for('account_email') }}" class="row" style="gap:.5rem;margin-top:.6rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="confirm">
+      <input type="text" name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code" required style="width:9rem" autocomplete="one-time-code">
+      <button class="btn green">Confirm</button> <span class="small muted">sent to {{ session.mail_code.email }}</span></form>{% endif %}
+  {% endif %}
+</div>

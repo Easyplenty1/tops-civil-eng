@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% macro rel(s) %}{% if not lec_has_sig(s.owner_id) %}<span class="pill RETURNED" title="The lecturer has been asked to add his signature; it appears on this result as soon as he does.">✖ No lecturer signature yet — lecturer asked</span><br>{% endif %}{% set pm = parts_missing(s.id) %}{% if pm %}<span class="pill LATE" title="Sent before the complete-results rule. The lecturer has been asked to send the complete result.">⚠ Totals only — {{ pm }} student(s) without CA/TEST/CBT/PBT</span><br>{% endif %}{% if s.released_at %}<span class="pill APPROVED" title="released by {{ s.released_by }}">🔓 Released to students</span>{% else %}<span class="pill DRAFT">🔒 Not released</span>{% endif %}
+  {% if can_release() %}<form method="post" action="{{ url_for('results_release') }}" style="display:inline" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="sheet" value="{{ s.id }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+    {% if s.released_at %}<button class="btn small ghost" name="act" value="hold" onclick="return confirm('Hold back {{ s.course_code }}? The students will no longer see it.')">🔒 Hold back</button>
+    {% else %}<button class="btn small gold" name="act" value="release">🔓 Release</button>{% endif %}</form>{% endif %}{% endmacro %}
+{% block content %}
+<div class="card-head"><h1>📥 Received results</h1><div class="spacer"></div>
+  <form method="get" class="row" style="gap:.4rem">
+    <select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==ses }}>{{ x }}</option>{% endfor %}</select>
+    <select name="semester" onchange="this.form.submit()">{% for x in ('First','Second') %}<option {{ 'selected' if x==sem }}>{{ x }}</option>{% endfor %}</select>
+  </form>
+</div>
+<div class="row wa-row" style="gap:.4rem;flex-wrap:wrap;margin-bottom:.6rem"><b>📲 WhatsApp:</b>
+  <a class="btn small wa-b" href="{{ url_for('wa_send', k='res_start', session=ses, semester=sem) }}">Result preparation has started</a>
+  <a class="btn small wa-b" href="{{ url_for('wa_send', k='res_missing', session=ses, semester=sem) }}">Who has not sent</a>
+  <a class="btn small wa-b" href="{{ url_for('wa_send', k='res_done', session=ses, semester=sem) }}">Results received</a>
+  <form method="get" action="{{ url_for('wa_send') }}" class="row" style="gap:.3rem"><input type="hidden" name="k" value="res_released"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+    <select name="level">{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select><button class="btn small wa-b">Results released (class)</button></form>
+</div>
+<p class="muted" style="margin-top:0">Every allocated course for {{ sem }} Semester {{ ses }}. A result is final once the lecturer sends it; the students see it only when the HOD or Admin <b>🔓 releases</b> it. Open one to view, export or comment. When a lecturer sends a course again, it replaces the earlier one here.</p>
+{% if feat('deadlines') %}
+<div class="due-box {{ 'late' if due and today > due and received < total }}">
+  <span class="due-ic">📅</span>
+  <div style="flex:1">{% if due %}<b>Results of {{ sem }} semester {{ ses }} are due {{ due|nice_date }}</b>
+      <br><small>{% if today > due %}{{ overdue }} course(s) are late.{% else %}{{ total - received }} course(s) still to come.{% endif %}</small>
+    {% else %}<b>No due date set</b> for {{ sem }} semester {{ ses }}.{% endif %}</div>
+  {% if me.role in ('hod', 'admin') %}<form method="post" action="{{ url_for('inbox_due') }}" class="row" style="gap:.4rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+    <input type="date" name="due_on" value="{{ due }}"><button class="btn small gold">{{ 'Change' if due else 'Set due date' }}</button></form>{% endif %}
+</div>
+{% endif %}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ total }}</b><span>Allocated courses</span></div>
+  <div class="stat"><b>{{ received }}</b><span>✅ Received</span></div>
+  {% if feat('deadlines') %}<div class="stat blue"><b>{{ in_draft }}</b><span>✏ In draft</span></div>
+  <div class="stat {{ 'red' if overdue else 'gold' }}"><b>{{ total - received - in_draft }}</b><span>⏳ Not started{% if overdue %} · {{ overdue }} late{% endif %}</span></div>
+  {% else %}<div class="stat gold"><b>{{ total - received }}</b><span>⏳ Not yet sent</span></div>
+  <div class="stat blue"><b>{{ other|length }}</b><span>Other results</span></div>{% endif %}
+</div>
+{% if can_release() and (received or other) %}
+<form class="card no-draft rel-all" method="post" action="{{ url_for('results_release') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+  <div style="flex:1"><b>🔓 Release results to the students</b><br><small class="muted">{{ unreleased }} received result(s) of {{ sem }} Semester {{ ses }} not released yet. Students see a result only after it is released.</small></div>
+  <select name="level"><option value="">All levels</option>{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select>
+  <button class="btn gold" {{ 'disabled' if not unreleased }} onclick="return confirm('Release these results to the students now?')">🔓 Release all received</button>
+</form>
+<style>.rel-all{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}.rel-all select{width:auto}</style>
+{% endif %}
+<form class="card ex-all no-draft" method="get" action="{{ url_for('inbox_export_all') }}">
+  <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+  <div class="ex-all-h"><span class="ex-all-ic">📦</span><div><b>Export all results — {{ sem }} semester {{ ses }}</b>
+    <small>In curriculum order, each course on its own page, with the lecturer's and HOD's signatures (no grade). The first page lists every course: included or not sent yet.</small></div></div>
+  <div class="row ex-all-f">
+    <label>Class <select name="cls"><option value="">All classes</option>{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select></label>
+    <label>File <select name="fmt"><option value="pdf">PDF (with QR)</option><option value="docx">Word</option><option value="xlsx">Excel</option></select></label>
+    <label>As <select name="mode"><option value="separate">Each course separately</option><option value="one">All in one file</option><option value="zip">ZIP</option></select></label>
+    <label class="chk"><input type="checkbox" name="other" value="1" checked> Add other results (not in the curriculum)</label>
+    <button class="btn green">⬇ Export all</button>
+  </div>
+  <div class="ex-all-msg" id="ex-msg" hidden></div>
+</form>
+<script>
+(function () {
+  var f = document.querySelector('.ex-all'), msg = document.getElementById('ex-msg');
+  function say(t, bad) { msg.hidden = false; msg.className = 'ex-all-msg' + (bad ? ' bad' : ''); msg.innerHTML = t; }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  f.addEventListener('submit', async function (e) {
+    var mode = f.elements['mode'].value;
+    if (mode === 'one' || mode === 'zip') return;            // the normal download
+    mode = window.showDirectoryPicker ? 'folder' : 'downloads';
+    e.preventDefault();
+    var p = new URLSearchParams(new FormData(f)); p.set('mode', 'list');
+    var dir = null;
+    var hint = window.isSecureContext ? (window.showDirectoryPicker ? '' : ' To choose a folder instead, use Chrome or Edge.') : ' To choose a folder instead, open the app with <b>https://' + location.hostname + ':{{ https_port }}</b>.';
+    if (mode === 'folder') {
+      try { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+      catch (x) { if (x && x.name === 'AbortError') { say('No folder chosen — nothing saved.', true); return; } dir = null; mode = 'downloads'; }
+    }
+    say('Preparing the list of results…');
+    var list; try { list = await (await fetch(f.action + '?' + p.toString(), { credentials: 'same-origin' })).json(); }
+    catch (x) { say('Could not get the results. Please try again.', true); return; }
+    if (list.error) { say(list.error, true); return; }
+    var n = list.files.length, done = 0;
+    if (dir) {
+      try { dir = await dir.getDirectoryHandle(list.folder, { create: true }); } catch (x) { }
+      for (var i = 0; i < n; i++) {
+        var it = list.files[i]; say('Saving ' + (i + 1) + ' of ' + n + ': <b>' + it.name + '</b>');
+        var blob = await (await fetch(it.url, { credentials: 'same-origin' })).blob();
+        var fh = await dir.getFileHandle(it.name, { create: true }); var w = await fh.createWritable(); await w.write(blob); await w.close(); done++;
+      }
+      say('✅ ' + done + ' file(s) saved in the folder <b>' + list.folder + '</b>, one file per course.');
+    } else {
+      for (var j = 0; j < n; j++) {
+        var it2 = list.files[j]; say('Downloading ' + (j + 1) + ' of ' + n + ': <b>' + it2.name + '</b> (if the browser asks, press <b>Allow</b>)');
+        var b2 = await (await fetch(it2.url, { credentials: 'same-origin' })).blob();
+        var a = document.createElement('a'); a.href = URL.createObjectURL(b2); a.download = it2.name; document.body.appendChild(a); a.click(); a.remove();
+        await sleep(400); done++;
+      }
+      say('✅ ' + done + ' file(s) downloaded separately into <b>Downloads</b>, one file per course.' + hint);
+    }
+  });
+})();
+</script>
+<div class="card ib-show">
+  <b>Show:</b>
+  {% for k, lb in (('', 'Everything'), ('received', '✅ Received'), ('draft', '✏ Still in draft / not sent'), ('replaced', '♻ Replaced older copies')) %}
+  <a class="pill {{ 'on' if show == k }}" href="{{ url_for('inbox', session=ses, semester=sem, show=k or None) }}">{{ lb }}</a>{% endfor %}
+</div>
+<style>.ib-show{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;padding:.6rem .9rem}.ib-show .pill{text-decoration:none;cursor:pointer}.ib-show .pill.on{background:var(--green,#166534);color:#fff}</style>
+{% if show == 'replaced' %}
+<div class="card">
+  <h2 style="margin-top:0">♻ Replaced older copies <small class="muted">— results a lecturer sent again (corrected); the newest copy is the one in use</small></h2>
+  {% if replaced %}<ul class="list">{% for s in replaced %}<li><div class="grow"><b>{{ s.course_code }}</b> {{ s.course_title }}<br>
+      <small>{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.semester }} {{ s.session }} · {{ s.n }} students · by {{ s.owner_name }} · replaced {{ (s.updated_at or '')[:10] }}</small></div>
+    <a class="btn small ghost" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}">Open</a></li>{% endfor %}</ul>
+  {% else %}<p class="muted" style="margin:0">No replaced copies — no lecturer has re-sent a result.</p>{% endif %}
+</div>
+{% else %}
+<div class="card">
+  {% if not rows %}<p class="muted" style="margin:0">No Course Allocation for {{ sem }} Semester {{ ses }} yet.</p>{% else %}
+  {% set dl = feat('deadlines') %}
+  {% if dl %}<form method="post" action="{{ url_for('inbox_remind') }}" id="rm-all"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+    {% for r in rows if r.state != 'sent' and r.user_id %}<input type="hidden" name="who" value="{{ r.user_id }}|{{ r.code }}">{% endfor %}
+    <div class="row" style="justify-content:flex-end;margin-bottom:.5rem"><button class="btn small gold" {{ 'disabled' if received == total }}>⏰ Remind everyone not sent</button></div></form>{% endif %}
+  <div class="table-wrap"><table class="al-t">
+    <thead><tr><th>Course</th><th>Class</th><th>Lecturer</th><th>Status</th><th></th></tr></thead><tbody>
+    {% for r in rows if not show or (show == 'received' and r.state == 'sent') or (show == 'draft' and r.state != 'sent') %}<tr class="{{ 'trk-over' if dl and r.late and r.state != 'sent' }}">
+      <td><b>{{ r.code }}</b> {{ r.title }}</td><td>{{ r.cls }}</td><td>{{ r.staff }}</td>
+      <td>{% if r.sheets %}{% for s in r.sheets %}<span class="pill APPROVED">✅ Received {{ (s.submitted_at or '')[:10] }}</span> <small class="muted">{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.n }} students · by {{ s.owner_name }}</small>{% if s.orig_name %} <span class="orig-tag">📎 uploaded as {{ s.orig_fmt }}</span>{% endif %}<br>{{ rel(s) }}<br>{% endfor %}
+          {% elif dl and r.state == 'draft' %}<span class="pill INDRAFT">✏ In draft</span> <small class="muted">last changed {{ (r.draft.updated_at or '')[:10] }}</small>
+          {% else %}<span class="pill DRAFT">⏳ {{ 'Not started' if dl else 'Not yet sent' }}</span>{% endif %}
+          {% if dl and r.late %}<span class="pill LATE">{{ 'Sent late' if r.state == 'sent' else 'Late' }}</span>{% endif %}</td>
+      <td>{% for s in r.sheets %}<a class="btn small green" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}">Open</a> {% endfor %}
+        {% if dl and r.state != 'sent' and r.user_id %}<form method="post" action="{{ url_for('inbox_remind') }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="who" value="{{ r.user_id }}|{{ r.code }}">
+          <button class="btn small ghost">⏰ Remind</button></form>{% endif %}</td>
+    </tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</div>
+{% if other and show != 'draft' %}
+<div class="card">
+  <h2 style="margin-top:0">Other results <small class="muted">— courses not in the allocation (e.g. carry-over or old courses)</small></h2>
+  <ul class="list">
+  {% for s in other %}<li><div class="grow"><b>{{ s.course_code }}</b> {{ s.course_title }}<br>
+      <small>{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.n }} students · sent {{ (s.submitted_at or '')[:10] }} by {{ s.owner_name }}</small>{% if s.orig_name %} <span class="orig-tag">📎 uploaded as {{ s.orig_fmt }}</span>{% endif %}<br>{{ rel(s) }}</div>
+    <a class="btn small green" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}">Open</a></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>📘 Lecture notes with AI</h1>
+<p class="muted">Choose your course: the AI writes the notes topic after topic in the order of the NBTE curriculum (Week 1, Week 2 …), with explanations, proper formulas, worked examples step by step, labelled diagrams, summary, exercises and answers. Each topic is saved as soon as it is written. You check and edit, then publish: the PDF goes into the course's Materials for the students; a Word file can be downloaded. Needs internet while writing.</p>
+{% if not ok %}<p class="flash warn">AI is not available for your account (the Admin sets it in ✨ AI for questions).</p>
+{% elif not courses %}<p class="flash warn">You have no allocated course in a published allocation.</p>
+{% else %}
+<div class="card">
+  <form method="get" class="row" style="gap:.5rem;flex-wrap:wrap;align-items:end">
+    <div class="field" style="margin:0;min-width:22rem"><label>Course</label><select name="course" onchange="this.form.submit()"><option value="">Choose…</option>{% for c in courses %}<option value="{{ loop.index0 }}" {{ 'selected' if sel == loop.index0|string }}>{{ c.code }} {{ c.title }} · {{ c.cls or c.level }} · {{ c.semester }} {{ c.session }}</option>{% endfor %}</select></div>
+  </form>
+</div>
+{% if sel not in (None, '') %}
+<form class="card no-draft" method="post" onsubmit="var b=this.querySelector('button.gold');b.disabled=true;b.textContent='⏳ Starting…'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="course" value="{{ sel }}">
+  {% if plan %}
+  <h2 style="margin-top:0">The topics, in the order of the curriculum ({{ plan|length }})</h2>
+  <p class="small muted" style="margin-top:0">Untick a topic you do not want now. Each one is written and saved before the next.</p>
+  <div class="table-wrap"><table class="table"><thead><tr><th><input type="checkbox" checked onclick="document.querySelectorAll('.pk').forEach(function(x){x.checked=this.checked}.bind(this))"></th><th>Week</th><th>General Objective</th><th>Specific learning outcomes</th></tr></thead><tbody>
+  {% for t in plan %}<tr class="{{ 'muted' if t.kind == 'Practical' }}"><td><input class="pk" type="checkbox" name="pick" value="{{ loop.index0 }}" {{ 'checked' if t.kind != 'Practical' }}></td><td style="white-space:nowrap">{{ t.week or '-' }}{% if t.kind == 'Practical' %}<br><span class="tag">practical</span>{% endif %}</td><td><b>{{ t.go }}</b> {{ t.go_title }}</td><td class="small">{% for o in t.outcomes[:6] %}{{ o }}<br>{% endfor %}{% if t.outcomes|length > 6 %}… (+{{ t.outcomes|length - 6 }}){% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <label class="chk"><input type="checkbox" name="practical" value="1"> Also write the practical topics that are ticked</label>
+  {% else %}
+  <p class="flash warn">The curriculum of this course was not found in Curriculum. <a href="{{ url_for('cur_plan', code=courses[sel|int].code) }}">📋 Get it (upload, find online with AI, or AI draft)</a>, or type the topics in order (one per line):</p>
+  <div class="field"><textarea name="topics" rows="8" placeholder="Week 1: Introduction to highway engineering&#10;Week 2: Highway alignment&#10;Week 3: Horizontal curves"></textarea></div>
+  {% endif %}
+  <div class="grid g4" style="margin-top:.6rem">
+    <div class="field"><label>Detail</label><select name="detail"><option value="short">Short</option><option value="standard" selected>Standard</option><option value="detailed">Detailed</option></select></div>
+    <div class="field"><label>Worked examples per topic</label><select name="examples"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></div>
+    <div class="field"><label>Diagrams per topic</label><select name="diagrams"><option>0</option><option selected>1</option><option>2</option><option>3</option></select></div>
+    <div class="field"><label>Exercises per topic (with answers)</label><select name="exercises"><option>3</option><option selected>5</option><option>8</option><option>10</option></select></div>
+  </div>
+  <p class="small muted">With the free Gemini key, a long course may take more than one day (the daily limit): the app stops, keeps what is written, and you press Continue later.</p>
+  <button class="btn gold" type="submit">📘 Write the notes with {{ ai_name() }}</button>
+</form>
+{% endif %}
+{% endif %}
+{% if mine %}<div class="card"><h2>My lecture notes</h2><div class="table-wrap"><table class="table"><thead><tr><th>Notes</th><th>Class</th><th>Written</th><th>State</th><th></th></tr></thead><tbody>
+{% for m in mine %}<tr><td><b>{{ m.code }}</b> {{ m.title }}</td><td>{{ m.cls or m.level }} · {{ m.semester }} {{ m.session }}</td><td>{{ m.n_done }} / {{ m.n_all }} topics</td>
+  <td>{% if m.status == 'published' %}<span class="tag ok">published {{ (m.published_at or '')[:10] }}</span>{% elif m.job == 'running' %}<span class="tag">writing…</span>{% elif m.job == 'stopped' %}<span class="tag warn">stopped</span>{% else %}<span class="tag">draft</span>{% endif %}</td>
+  <td><a class="btn ghost small" href="{{ url_for('note_view', nid=m.id) }}">Open</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% endblock %}

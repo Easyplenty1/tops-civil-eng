@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>✨ Questions with AI</h1>
+<p class="muted">The AI follows the exam rules already in the app: the number of questions by the course units, the marks of each question, Question ONE compulsory, (a) (b) (c) parts with (i) (ii) (iii) sub-parts, the heading, instruction and time. For <b>theory</b> it writes <b>three different sets</b> (A, B and C) with their marking guides; you look at each, swap single questions between them if you like, then use one. For <b>objective</b> it writes one CBT set with its answer key.</p>
+{% if not ready %}<p class="flash warn">AI is not set up yet: the Admin adds a key in ✨ AI for questions.</p>
+{% elif not ok %}<p class="flash warn">AI is turned off for your account. Ask the Admin.</p>
+{% elif not courses %}<p class="flash warn">You have no allocated course this semester (Course Allocation).</p>
+{% else %}
+<form class="card no-draft" method="post" id="aiq-form"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid g2">
+    <div class="field"><label>Course</label><select name="course" onchange="location.href='?course='+this.value">{% for c in courses %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == ci }}>{{ c.code }} {{ c.title }} · {{ c.cls or c.level }} · {{ c.semester }} {{ c.session }}</option>{% endfor %}</select></div>
+    <div class="field"><label>What</label><select name="kind" id="aiq-kind"><option value="theory">📝 Theory: three sets (A, B, C) + marking guides</option><option value="cbt">🖥 Objective (CBT): one set of {{ target }} + answer key</option></select></div>
+  </div>
+  {% if crule %}<p class="small muted" id="aiq-rule">📏 {{ crule[0] }}-unit course: <b>{{ crule[1] }}</b> questions printed, answer <b>{{ crule[2] }}</b>, <b>{{ crule[3] }}</b> marks each{% if crule[4] %}, {{ crule[4] }}{% endif %} (the rules in Exam Questions).</p>{% endif %}
+
+  <div class="field"><label>Write from (tick one or more: they are mixed)</label>
+    <label class="chk"><input type="checkbox" name="src_plan" value="1" {{ 'checked' if plan }} {{ 'disabled' if not plan }}> 📋 The curriculum topics, week by week{% if not plan %} <span class="muted">(no curriculum for this course: <a href="{{ url_for('cur_plan', code=courses[ci].code) }}">📋 get it</a>)</span>{% endif %}</label>
+    <div class="aiq-src" data-src="src_plan">
+    {% if plan %}<div class="aiq-weeks"><div class="small"><a href="#" onclick="document.querySelectorAll('.aiq-weeks input').forEach(function(x){x.checked=true});return false">Tick all</a> · <a href="#" onclick="document.querySelectorAll('.aiq-weeks input').forEach(function(x){x.checked=false});return false">Untick all</a></div>
+      {% for t in plan %}<label class="chk"><input type="checkbox" name="w" value="{{ loop.index0 }}" checked> <b>Week {{ t.week or t.w }}</b> · {{ t.go }} {{ t.go_title }}{% if t.kind and t.kind != 'Theory' %} <span class="muted">({{ t.kind }})</span>{% endif %}</label>{% endfor %}</div>{% endif %}
+    </div>
+    <label class="chk"><input type="checkbox" name="src_typed" value="1"> ✍ Topics I type</label>
+    <div class="aiq-src" data-src="src_typed"><div class="field"><label>Topics (one per line)</label><textarea name="topics" rows="5" placeholder="Horizontal curves&#10;Superelevation&#10;Sight distance"></textarea></div></div>
+    <label class="chk"><input type="checkbox" name="src_whole" value="1" {{ 'checked' if not plan and mats }} {{ 'disabled' if not mats }}> 📄 The whole of one of my materials{% if not mats %} <span class="muted">(none uploaded yet)</span>{% endif %}</label>
+    <div class="aiq-src" data-src="src_whole"><div class="field"><label>Material (every page is sent to the AI)</label><select name="mat">{% for m in mats %}<option value="{{ m.id }}">{{ m.code }} · {{ m.title }}</option>{% endfor %}</select></div></div>
+    <label class="chk"><input type="checkbox" name="src_file" value="1" {{ 'checked' if not plan and not mats }}> 📤 Part of a material, or a file I upload now (choose the parts / pages)</label>
+    <div class="aiq-src card" data-src="src_file" style="padding:.7rem">
+      <input type="hidden" name="token" id="aiq-token">
+      <div class="grid g2">
+        <div class="field"><label>One of my materials</label><select id="aiq-mat"><option value="">Choose…</option>{% for m in mats %}<option value="{{ m.id }}">{{ m.code }} · {{ m.title }}</option>{% endfor %}</select></div>
+        <div class="field"><label>or upload a file now (PDF, Word, PowerPoint, photo of a page)</label><input type="file" id="aiq-up" accept=".pdf,.docx,.pptx,.txt,.jpg,.jpeg,.png"><small class="muted">Only used for these questions: it is not put in Materials or shown to students.</small></div>
+      </div>
+      <div id="aiq-file-msg" class="small muted"></div>
+      <div id="aiq-file" hidden>
+        <p class="small" id="aiq-file-name"></p>
+        <div class="small"><a href="#" id="aiq-sec-all">Tick all</a> · <a href="#" id="aiq-sec-none">Untick all</a></div>
+        <div id="aiq-secs" class="aiq-weeks"></div>
+        <div class="row small" style="gap:.4rem;align-items:center;margin-top:.4rem">Only pages <select name="pfrom" id="aiq-pfrom" style="width:auto"></select> to <select name="pto" id="aiq-pto" style="width:auto"></select></div>
+      </div>
+    </div>
+  </div>
+  <label class="chk" id="aiq-calc"><input type="checkbox" name="calc" value="1" checked> Include calculations where the course has them</label>
+  <div class="field"><label>Anything else for the AI (optional)</label><input type="text" name="extra" placeholder="e.g. more calculations; simple English; one question on drainage"></div>
+  <button class="btn gold" type="submit">✨ Start writing with {{ ai_name() }}</button>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('aiq-form');
+  function show() {
+    f.querySelectorAll('.aiq-src').forEach(function (d) { var c = f.querySelector('input[name=' + d.getAttribute('data-src') + ']'); d.hidden = !(c && c.checked); });
+    var cbt = document.getElementById('aiq-kind').value === 'cbt';
+    document.getElementById('aiq-calc').hidden = cbt;
+    var r = document.getElementById('aiq-rule'); if (r) r.hidden = cbt;
+  }
+  f.addEventListener('change', function (e) { if (e.target.id !== 'aiq-up') show(); }); show();
+  var msg = document.getElementById('aiq-file-msg'), box = document.getElementById('aiq-file');
+  function fill(j) {
+    if (!j.ok) { msg.textContent = '⚠ ' + (j.msg || 'Could not read the file.'); box.hidden = true; document.getElementById('aiq-token').value = ''; return; }
+    document.getElementById('aiq-token').value = j.token;
+    msg.textContent = '';
+    document.getElementById('aiq-file-name').innerHTML = '<b>' + j.name.replace(/</g, '&lt;') + '</b> · ' + j.labels.length + ' page(s)' +
+      (j.scanned ? ' · 📷 a scanned copy (pictures): the AI will first read the pages you choose (this uses more of the daily limit)' : '') +
+      '. Untick the parts you do not want:';
+    var secs = document.getElementById('aiq-secs'); secs.innerHTML = '';
+    j.sections.forEach(function (s, i) {
+      var l = document.createElement('label'); l.className = 'chk';
+      l.innerHTML = '<input type="checkbox" name="sec" value="' + i + '" checked> ' + s.name.replace(/</g, '&lt;') + ' <span class="muted">(' + (s.n > 1 ? s.first + ' to ' + s.last : s.first) + ')</span>';
+      secs.appendChild(l);
+    });
+    ['aiq-pfrom', 'aiq-pto'].forEach(function (id, k) {
+      var sel = document.getElementById(id); sel.innerHTML = '';
+      j.labels.forEach(function (lb, i) { var o = document.createElement('option'); o.value = i; o.textContent = lb; if (k === 1 && i === j.labels.length - 1) o.selected = true; sel.appendChild(o); });
+    });
+    box.hidden = false;
+  }
+  function wait(t) { msg.textContent = t; box.hidden = true; }
+  document.getElementById('aiq-mat').addEventListener('change', function () {
+    if (!this.value) return; document.getElementById('aiq-up').value = '';
+    wait('⏳ Reading the material…');
+    fetch({{ url_for('ai_source_mat', mid=0)|tojson }}.replace(/0$/, this.value), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(fill).catch(function () { wait('⚠ Could not read the material.'); });
+  });
+  document.getElementById('aiq-up').addEventListener('change', function () {
+    if (!this.files.length) return; document.getElementById('aiq-mat').value = '';
+    var fd = new FormData(); fd.append('csrf', {{ csrf|tojson }}); fd.append('file', this.files[0]);
+    wait('⏳ Uploading and reading the file…');
+    fetch({{ url_for('ai_source_upload')|tojson }}, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(fill).catch(function () { wait('⚠ The upload failed.'); });
+  });
+  document.getElementById('aiq-sec-all').onclick = function () { document.querySelectorAll('#aiq-secs input').forEach(function (x) { x.checked = true; }); return false; };
+  document.getElementById('aiq-sec-none').onclick = function () { document.querySelectorAll('#aiq-secs input').forEach(function (x) { x.checked = false; }); return false; };
+  f.addEventListener('submit', function (e) {
+    var file = f.querySelector('input[name=src_file]');
+    if (file && file.checked && !document.getElementById('aiq-token').value) { e.preventDefault(); wait('⚠ Choose one of your materials or upload a file first (or untick “A file”).'); return; }
+    f.querySelector('button[type=submit]').disabled = true;
+  });
+})();
+</script>
+{% endif %}
+
+{% if mine %}
+<h3>My AI question sets</h3>
+<div class="table-wrap"><table class="al-t"><thead><tr><th>Course</th><th>What</th><th>From</th><th>State</th><th></th></tr></thead><tbody>
+{% for r in mine %}<tr>
+  <td><b>{{ r.code }}</b> {{ r.cls }}<br><small class="muted">{{ r.semester }} {{ r.session }}</small></td>
+  <td>{{ '📝 Theory' if r.kind == 'theory' else '🖥 Objective' }}</td>
+  <td class="small">{{ r.source }}</td>
+  <td class="small">{% if r.status == 'used' %}Set {{ r.chosen }} used · kept in the bank: Set {{ r.kept|join(', Set ') }}{% elif r.kind == 'theory' %}{{ r.n_sets }} of 3 sets written{% else %}{{ r.n_cbt }} of {{ r.target }} written{% endif %}</td>
+  <td><a class="btn small" href="{{ url_for('ai_qset', sid=r.id, go=1 if r.status == 'draft' and ((r.kind == 'theory' and r.n_sets < 3) or (r.kind == 'cbt' and r.n_cbt < r.target)) else None) }}">Open</a></td>
+</tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>⚙ Features</h1></div>
+<p class="muted" style="margin-top:0">You decide which features work. A feature that is off disappears for everybody — staff and students. Nothing saved is deleted: turn it on again and everything is back.</p>
+<form method="post" class="card ft-list"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for k, t, d, is_on in items %}
+  <label class="ft"><span class="ft-tx"><b>{{ t }}</b><small>{{ d }}</small></span>
+    <span class="sw"><input type="checkbox" name="{{ k }}" {{ 'checked' if is_on }}><i></i></span></label>
+  {% endfor %}
+  <label style="display:block;margin-top:.8rem"><b>Address in the QR code</b> <small class="muted">(optional — leave empty to use this PC: http://{{ lan }}:{{ port }}. Type a website address if the app is put online.)</small>
+    <input name="verify_base" value="{{ verify_base }}" placeholder="http://{{ lan }}:{{ port }}" style="width:100%;margin-top:.3rem"></label>
+  <label style="display:block;margin-top:.8rem"><b>⏱ Sign out automatically after</b>
+    <input name="idle_logout" type="number" min="0" max="86400" value="{{ idle_s }}" style="width:90px"> seconds without use
+    <small class="muted">(everybody — staff and students; the last 5 seconds show a countdown. 0 = never. The attendance board, live test, Teach and a student writing a test stay signed in while open.)</small></label>
+  <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="btn green">💾 Save</button></div>
+</form>
+{% endblock %}

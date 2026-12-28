@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings &amp; network</h1>
+<div class="card net">
+  <h2>Network address</h2>
+  <p class="muted" style="margin:.2rem 0 .5rem">Phones and PCs on the same WiFi / LAN / hotspot open:</p>
+  {% for ip in ips %}<div><code>http://{{ ip }}:{{ port }}</code></div>{% else %}<div><code>No network found — connect this PC to WiFi or turn on Mobile Hotspot</code></div>{% endfor %}
+  <p class="muted" style="margin:.6rem 0 0;font-size:.85rem">If other devices cannot open it, run <b>allow_firewall.bat</b> once on the host PC (right-click → Run as administrator).</p>
+</div>
+
+<form class="card" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Institution</h2>
+  <div class="field"><label>Institution name</label><input type="text" name="institution" value="{{ v.institution }}"></div>
+  <div class="form-grid">
+    <div class="field"><label>Faculty / School</label><input type="text" name="faculty" value="{{ v.faculty }}"></div>
+    <div class="field"><label>Department</label><input type="text" name="department" value="{{ v.department }}"></div>
+  </div>
+  <div class="field"><label>Logo (PNG/JPG)</label><input type="file" name="logo" accept="image/png,image/jpeg"></div>
+  {% if has_logo %}<label class="check"><input type="checkbox" name="remove_logo"> Remove current logo</label>{% endif %}
+  <h2 style="margin-top:1rem">Rules &amp; access</h2>
+  <label class="check"><input type="checkbox" name="round_up" {{ 'checked' if v.round_up=='1' }}> Round-up rule: totals ending in 4 or 9 go up by 1</label>
+  <p class="muted" style="font-size:.88rem;margin:.3rem 0">🎓 Students see their results only after signing in with their matric number (Students page → Release results).</p>
+  <label class="check"><input type="checkbox" name="allow_register" {{ 'checked' if v.allow_register=='1' }}> Lecturers can create their own accounts</label>
+  <p class="muted" style="font-size:.85rem">Changing the round-up rule applies to sheets saved after the change.</p>
+  {% if me and me.role == 'admin' %}
+  <h2 style="margin-top:1rem">💧 Watermark</h2>
+  <input type="hidden" name="wm_form" value="1">
+  <label class="check"><input type="checkbox" name="wm_on" {{ 'checked' if v.wm_on != '0' }}> Put a watermark on every PDF and Word file the app makes (on the PC and on the phone)</label>
+  <div class="field"><label>Watermark text</label><input type="text" name="wm_text" maxlength="60" value="{{ v.wm_text or 'CIVIL ENGINEERING DEPARTMENT' }}" placeholder="CIVIL ENGINEERING DEPARTMENT"></div>
+  <p class="muted" style="font-size:.85rem">Faint diagonal text across each page. Phones get the change at their next update.</p>
+  {% endif %}
+  <button class="btn green">Save settings</button>
+</form>
+
+<div class="card">
+  <h2>🖊 Exam paper rules</h2>
+  {% set r = exam_rules_now() %}
+  <p class="muted" style="margin:.2rem 0 .6rem">Questions printed / to answer and time allowed by course units, total marks {{ r.total }}, Question ONE {{ 'compulsory' if r.q1_compulsory else 'not compulsory' }}.
+    {% for u in ('1','2','3','4') %}<br><b>{{ u }} unit{{ 's' if u != '1' }}:</b> {{ r[u].printed }} printed, answer {{ r[u].answer }}, {{ r[u].time }}{% endfor %}</p>
+  <a class="btn" href="{{ url_for('exams', view='all', rules=1) }}">Change the exam paper rules</a>
+</div>
+<div class="card">
+  <h2>Backup</h2>
+  <p class="muted" style="margin-top:0">All results live in one file on the host PC: <code>{{ db_path }}</code>. Download a copy regularly and keep it on a flash drive.</p>
+  <a class="btn" href="{{ url_for('backups_page') }}">💾 Backup &amp; Restore</a>
+  <a class="btn ghost" href="{{ url_for('backup') }}">Raw database copy (.db)</a>
+  {% if me.role == 'admin' %}<a class="btn ghost" href="{{ url_for('storage_page') }}">🗂 Storage &amp; files — delete what is not needed</a>{% endif %}
+</div>
+
+{% if me.role == 'admin' %}
+<form class="card reset-card" id="reset" method="post" action="{{ url_for('settings_reset') }}" onsubmit="return confirm('Clear what you ticked? A backup is made first, so it can be put back from Backup & Restore.')">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2 style="margin-top:0">🧹 Reset</h2>
+  <p class="muted" style="margin-top:0">Clear the parts you tick (for a new start, or after testing). <b>A full backup is made automatically first</b> — restore it from Backup &amp; Restore → Automatic backups if you change your mind. The Easyplenty account and these settings are always kept.</p>
+  <div class="reset-grid">
+    <label class="check all"><input type="checkbox" name="all" onchange="this.form.querySelectorAll('input[name^=g_]').forEach(function(c){c.checked=this.checked;c.disabled=this.checked;}.bind(this))"> <b>Everything below</b></label>
+    {% for key, label, t, f in RESET_GROUPS %}<label class="check"><input type="checkbox" name="g_{{ key }}"> {{ label }}</label>{% endfor %}
+  </div>
+  <div class="row" style="gap:.6rem;margin-top:.6rem"><input type="text" name="confirm" placeholder="type RESET to confirm" autocomplete="off" style="max-width:220px">
+    <button class="btn" style="background:#b91c1c;color:#fff">Reset</button></div>
+</form>
+{% endif %}
+{% endblock %}

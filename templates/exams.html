@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#1e3a8a,#3b82f6)">🖊</span><div><h1>Exam Questions</h1>
+    <p>{{ sem }} Semester · {{ ses }} Session ·
+    {% if view == 'all' %}collated for the HOD, Examiner and Admin{% else %}your courses — type or upload the questions, the app sets the heading, marks and marking guide{% endif %}</p></div></div>
+  <a class="pbtn ghost" style="--c:#1e3a8a" href="{{ url_for('exam_bank') }}">📚 Question bank</a>
+  {% if ai_allowed() %}<a class="pbtn ghost" style="--c:#7c3aed" href="{{ url_for('ai_questions') }}">✨ Questions with AI</a>{% endif %}
+  <form class="al-pick" method="get"><input type="hidden" name="view" value="{{ view }}">
+    <select name="session" onchange="this.form.submit()">{% for x in all_sessions %}<option {{ 'selected' if x==ses }}>{{ x }}</option>{% endfor %}</select>
+    <select name="semester" onchange="this.form.submit()">{% for x in ('First','Second') %}<option {{ 'selected' if x==sem }}>{{ x }}</option>{% endfor %}</select></form>
+</div>
+<nav class="tabs ex-kind">
+  <a href="{{ url_for('exams', session=ses, semester=sem) }}" class="on">📝 Theory</a>
+  <a href="{{ url_for('cbt_list', session=ses, semester=sem) }}">🖥 CBT (objective)</a>
+  <a href="{{ url_for('exam_files') }}">📁 Saved work</a>
+</nav>
+{% if editor %}
+<nav class="tabs">
+  <a href="?session={{ ses }}&semester={{ sem }}&view=all" class="{{ 'on' if view=='all' }}">📥 All courses</a>
+  <a href="?session={{ ses }}&semester={{ sem }}&view=mine" class="{{ 'on' if view=='mine' }}">✏ My own courses</a>
+</nav>
+{% endif %}
+<div class="tab-body">
+{% if view == 'all' %}
+  <div class="ex-counts">
+    <span class="ex-st none">Not started <b>{{ counts.NONE }}</b></span>
+    {% for k, v in status.items() %}<span class="ex-st {{ k|lower }}">{{ v }} <b>{{ counts[k] }}</b></span>{% endfor %}
+  </div>
+  <div class="grid g2" style="margin:1rem 0">
+    <form method="get" action="{{ url_for('exam_collate', fmt='pdf') }}" class="cmd cmd-export" id="collate-form">
+      <header><span class="cmd-ic">📚</span><div><h3>Collate approved papers</h3><p>every approved paper of the class in one document — each paper starts on a new page</p></div></header>
+      <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+      <div class="pick-row">
+        <select name="cls" class="csel"><option value="">All classes</option>{% for c in classes %}<option value="{{ c }}">{{ level_text(c) }}</option>{% endfor %}</select>
+        <select name="what" class="csel"><option value="paper">Question papers</option><option value="guide">Marking guides</option></select>
+      </div>
+      <div class="row" style="gap:.4rem;margin-top:.5rem">
+        <button class="fbtn pdf" formaction="{{ url_for('exam_collate', fmt='pdf') }}">PDF</button>
+        <button class="fbtn word" formaction="{{ url_for('exam_collate', fmt='docx') }}">Word</button>
+        <button class="fbtn xls" formaction="{{ url_for('exam_collate', fmt='xlsx') }}">Excel</button>
+      </div>
+    </form>
+    <details class="cmd cmd-tools ex-rules" {{ 'open' if request.args.get('rules') }}>
+      <summary><span class="cmd-ic">⚙</span> <b>Exam paper rules</b> <small class="muted">— by course units (used for every paper)</small></summary>
+      {% set r = exam_rules_now() %}
+      <form method="post" action="{{ url_for('exam_rules') }}" class="no-draft">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+        <table class="al-t ex-rt"><thead><tr><th>Course units</th><th>Questions printed</th><th>Answer</th><th>Time allowed</th></tr></thead><tbody>
+        {% for u in ('1','2','3','4') %}<tr><td class="c"><b>{{ u }}</b></td>
+          <td><input name="r{{ u }}_printed" type="number" min="1" max="15" value="{{ r[u].printed }}"></td>
+          <td><input name="r{{ u }}_answer" type="number" min="1" max="15" value="{{ r[u].answer }}"></td>
+          <td><input name="r{{ u }}_time" type="text" value="{{ r[u].time }}"></td></tr>{% endfor %}
+        </tbody></table>
+        <div class="ex-rrow">
+          <label>Total marks <input name="total" type="number" min="10" max="100" value="{{ r.total }}"></label>
+          <label>Sub-part weights <input name="weights" type="text" value="{{ r.weights }}" title="e.g. 2,2,1 — (i) 2 marks, (ii) 2 marks, (iii) 1 mark of every 5"></label>
+          <label class="chk"><input type="checkbox" name="q1" {{ 'checked' if r.q1_compulsory }}> Question ONE compulsory</label>
+        </div>
+        <label class="ex-full">Institution on the paper <input name="exam_institution" type="text" value="{{ exam_institution_now() }}"></label>
+        <p class="muted" style="font-size:.78rem;margin:.3rem 0">Marks per question = total ÷ number to answer (e.g. 60 ÷ 5 = 12). A paper that runs past two A4 pages gets a smaller font automatically.</p>
+        <button class="pbtn" style="--c:#1B6B3A">Save rules</button>
+      </form>
+    </details>
+  </div>
+  {% if not rows %}<div class="al-empty">No course is allocated for {{ sem }} Semester {{ ses }} yet — publish the Course Allocation first.</div>{% endif %}
+  {% for c in classes %}
+  <h3 class="ex-cls">{{ level_text(c) }}</h3>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Code</th><th>Course title</th><th class="c">Units</th><th>Lecturer</th><th>Status</th><th>Question paper</th><th>Marking guide</th><th></th></tr></thead><tbody>
+  {% for r in rows if r.cls == c %}{% set p = r.paper %}<tr>
+    <td><b>{{ r.code }}</b></td><td>{{ r.title }}</td><td class="c">{{ r.units }}</td><td>{{ r.staff or '' }}</td>
+    <td>{% if p %}<span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>{% if p.orig_fmt %} <span class="orig-tag" title="Uploaded by the lecturer">📎 {{ p.orig_fmt }}</span>{% endif %}
+        {% if p.pages %}<br><small class="muted">{{ p.pages }} page{{ 's' if p.pages != 1 }} · {{ p.font }} pt</small>{% endif %}
+      {% else %}<span class="ex-st none">Not started</span>{% endif %}</td>
+    <td>{% if p and p.body %}<a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='paper', fmt='xlsx') }}">Excel</a>{% endif %}</td>
+    <td>{% if p and p.body %}<a class="fbtn pdf" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('exam_export', pid=p.id, what='guide', fmt='xlsx') }}">Excel</a>{% endif %}</td>
+    <td>{% if p %}<a class="pbtn" style="--c:#1e3a8a;padding:.3rem .7rem" href="{{ url_for('exam_edit', pid=p.id) }}">{{ 'Review' if p.status == 'SUBMITTED' else 'Open' }}</a>
+      {% else %}<form method="post" action="{{ url_for('exam_open') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% for k in ('code','title','cls','units') %}<input type="hidden" name="{{ k }}" value="{{ r[k] }}">{% endfor %}
+        <input type="hidden" name="owner" value="{{ r.user_id or '' }}">
+        <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+        <button class="pbtn ghost" style="--c:#1e3a8a;padding:.3rem .7rem">Start</button></form>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+  {% endfor %}
+{% else %}
+  {% if not rows %}<div class="al-empty">No course is allocated to you for {{ sem }} Semester {{ ses }} yet. Your courses appear here once the Course Allocation is published and your account is linked to your name.</div>{% endif %}
+  <div class="ex-cards">
+  {% for r in rows %}{% set p = r.paper %}
+    <div class="ex-card {{ (p.status if p else 'none')|lower }}">
+      <div class="ex-top"><b>{{ r.code }}</b> <span>{{ r.title }}</span></div>
+      <div class="muted" style="font-size:.8rem">{{ level_text(r.cls) }} · {{ r.units }} unit{{ 's' if r.units != 1 }}</div>
+      <div style="margin:.45rem 0">{% if p %}<span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>{% else %}<span class="ex-st none">Not started</span>{% endif %}</div>
+      {% if p and p.status == 'RETURNED' and p.comment %}<div class="ex-comment">💬 {{ p.reviewed_by }}: {{ p.comment }}</div>{% endif %}
+      {% if p %}<a class="pbtn" style="--c:#1e3a8a" href="{{ url_for('exam_edit', pid=p.id) }}">{{ 'View' if p.status in ('SUBMITTED','APPROVED') else 'Continue' }}</a>
+      {% else %}<form method="post" action="{{ url_for('exam_open') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% for k in ('code','title','cls','units') %}<input type="hidden" name="{{ k }}" value="{{ r[k] }}">{% endfor %}
+        <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+        <button class="pbtn" style="--c:#1e3a8a">✏ Prepare the questions</button></form>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

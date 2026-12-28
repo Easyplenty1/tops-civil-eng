@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>📝 {{ a.title }} <small class="muted">· {{ a.code }} {{ a.level }}{% if a.programme %} · {{ a.programme }}{% endif %}</small></h1><div class="spacer"></div>
+  <a class="btn small wa-b" href="{{ url_for('wa_send', k='assignment', aid=a.id) }}">📲 WhatsApp the class</a>
+  <a class="btn ghost small" href="{{ url_for('class_hub') }}#asg">← Materials &amp; assignments</a></div>
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ n }}/{{ rows|length }}</b><span>Submitted</span></div>
+  <div class="stat {{ 'red' if passed else 'gold' }}"><b style="font-size:1rem">{{ a.due_at|nice_due }}</b><span>{{ 'Due date passed' if passed else 'Due' }}{% if a.allow_late %} · late work accepted{% endif %}{% if a.closed %} · closed{% endif %}</span></div>
+  <div class="stat"><b>{{ '%g'|format(a.out_of) }}</b><span>Mark out of</span></div>
+  <div class="stat blue"><b>{{ rows|selectattr('sub')|selectattr('sub.score', 'none')|list|length }}</b><span>Not marked yet</span></div>
+</div>
+{% if a.details or a.fname %}<div class="card"><p style="margin:0;white-space:pre-wrap">{{ a.details }}</p>{% if a.fname %}<p style="margin:.5rem 0 0">📎 <a href="{{ url_for('asg_attachment', aid=a.id) }}">{{ a.fname }}</a></p>{% endif %}</div>{% endif %}
+<div class="row" style="gap:.4rem;flex-wrap:wrap;margin-bottom:.6rem">
+  {% if n %}<a class="btn small" href="{{ url_for('asg_zip', aid=a.id) }}">⬇ Download all ({{ n }}) as ZIP</a>{% endif %}
+  <a class="btn small gold" href="{{ url_for('asg_summary', code=a.code, session=a.session, semester=a.semester, level=a.level, programme=a.programme) }}">📊 Average of assignments → CA</a>
+  <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small ghost" name="act" value="{{ 'open' if a.closed else 'close' }}">{{ '🔓 Open again' if a.closed else '🔒 Close uploads' }}</button></form>
+  <form method="post" class="row" style="gap:.3rem;display:inline-flex"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="date" name="due_on" value="{{ a.due_at[:10] }}"><input type="time" name="due_time" value="{{ a.due_at[11:16] }}">
+    <label class="chk"><input type="checkbox" name="allow_late" {{ 'checked' if a.allow_late }}> late OK</label><button class="btn small ghost" name="act" value="edit">Change due date</button></form>
+  <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small red" name="act" value="delete" onclick="return confirm('Delete this assignment and every student\'s work?')">🗑 Delete</button></form>
+</div>
+<form method="post" class="card no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="table-wrap"><table class="al-t asg-t"><thead><tr><th>S/N</th><th>Matric No</th><th>Name</th><th>Work</th><th class="c">Mark /{{ '%g'|format(a.out_of) }}</th><th>Remark</th></tr></thead><tbody>
+  {% for r in rows %}<tr class="{{ '' if r.sub else 'asg-none' }}"><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td>
+    <td>{% if r.sub %}<a href="{{ url_for('asg_sub_file', aid=a.id, matric=r.matric) }}">📄 {{ r.sub.fname }}</a><br><small class="muted">{{ r.sub.at[:16] }} · {{ r.sub.size|fsize }}</small>{% if r.sub.late %} <span class="pill LATE">late</span>{% endif %}{% if r.sub.note %}<br><small>“{{ r.sub.note }}”</small>{% endif %}
+      {% else %}<span class="muted">not submitted (0)</span>{% endif %}</td>
+    <td class="c">{% if r.sub %}<input name="score_{{ r.matric }}" value="{{ '%g'|format(r.sub.score) if r.sub.score is not none else '' }}" inputmode="decimal" class="asg-in">{% endif %}</td>
+    <td>{% if r.sub %}<input name="remark_{{ r.matric }}" value="{{ r.sub.remark }}" maxlength="300" placeholder="e.g. Good, but show the units">{% endif %}</td></tr>{% endfor %}
+  {% if not rows %}<tr><td colspan="6" class="muted">No student on the class list yet.</td></tr>{% endif %}
+  </tbody></table></div>
+  {% if n %}<div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="btn green" name="act" value="marks">💾 Save marks</button></div>{% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>💾 Backup &amp; Restore</h1>
+<p class="muted" style="margin-top:-.4rem">Your work is saved on the host PC as you go and survives sign-out, restarts and app updates.
+{% if me.role == 'admin' %}<a href="{{ url_for('auto_backups') }}"><b>🛡 Automatic backups</b></a> are made at every sign-out and every 15 minutes.{% endif %}</p>
+{% if me.role == 'admin' %}{% set with_form = false %}{% include '_backup_places.html' %}{% include '_own_overview.html' %}{% endif %}
+{% if me.role == 'hod' %}{% include '_hod_backup.html' %}{% include '_own_overview.html' %}{% endif %}
+{% if me.role in ('lecturer', 'examiner', 'coordinator') %}{% include '_own_backup.html' %}{% endif %}
+<div class="grid g2">
+  <div class="card">
+    <h2>Backup</h2>
+    <p class="muted" style="margin-top:0">
+      {% if me.role == 'admin' %}As <b>Administrator</b> you back up <b>everybody</b> at once — every account, every saved result, folders, signatures, settings and logo.
+      {% elif me.role in ('hod','examiner') %}As <b>{{ ROLES[me.role] }}</b> you back up <b>all lecturers and examiners</b> together with your own work.
+      {% else %}You back up <b>your own</b> saved results, folders and signature.{% endif %}
+    </p>
+    <p style="margin:.2rem 0 .8rem"><b>{{ total }}</b> saved result(s) from <b>{{ people|length }}</b> account(s) will be included.</p>
+    <a class="btn green" href="{{ url_for('backup_download') }}">⬇ Download backup now</a>
+    <p class="muted" style="font-size:.85rem">Keep the downloaded .zip on a flash drive, e-mail or Google Drive. Make one at least once a week and after every big result entry.</p>
+    <details class="box"><summary>Accounts included ({{ people|length }})</summary>
+      <ul class="list" style="margin-top:.4rem">{% for p in people %}<li><div class="grow"><b>{{ p.full_name }}</b> <small class="muted">@{{ p.username }} · {{ ROLES[p.role] }}</small></div><span class="muted">{{ p.n }} result(s)</span></li>{% endfor %}</ul>
+    </details>
+  </div>
+
+  <form class="card" method="post" action="{{ url_for('backup_restore') }}" enctype="multipart/form-data"
+        onsubmit="return confirm('Restore this backup? Results that already exist are REPLACED by the backup copy (no duplicates are made).')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Restore</h2>
+    <p class="muted" style="margin-top:0">Choose a backup .zip made by this app.
+      {% if me.role == 'admin' %}Everything in it is restored, including missing accounts and settings.
+      {% elif me.role in ('hod','examiner') %}Work of lecturers and examiners (and yours) is restored; missing lecturer/examiner accounts are re-created.
+      {% else %}Your own results come back into your account.{% endif %}</p>
+    <div class="field"><input type="file" name="file" accept=".zip" required></div>
+    <ul class="muted" style="font-size:.85rem;margin:.2rem 0 .8rem;padding-left:1.1rem">
+      <li>A result that is already saved is <b>replaced</b> by the backup copy — never duplicated.</li>
+      <li>Results not in the backup are left untouched.</li>
+    </ul>
+    <button class="btn">⬆ Restore backup</button>
+  </form>
+</div>
+
+<form class="card" method="post" action="{{ url_for('desktop_restore') }}" enctype="multipart/form-data" style="border-left:5px solid var(--gold, #c8971a)"
+      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Restoring… please wait';return true">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>🖥 Restore desktop app backup</h2>
+  <p class="muted" style="margin-top:0">Bring in everything from the old desktop <b>Civil Engineering Result Manager</b>:
+    the <span class="mono">ResultApp_Backup_….json</span> file made with <b>Admin → Backup to File</b>, a file from its
+    <span class="mono">auto_backups</span> folder, or <span class="mono">app_data.json</span>.</p>
+  <div class="grid g2">
+    <div>
+      <div class="field"><label>Desktop backup file (.json)</label><input type="file" name="file" accept=".json,application/json" required></div>
+      <ul class="muted" style="font-size:.85rem;margin:.2rem 0 .8rem;padding-left:1.1rem">
+        <li>Every Work Saver result → <b>Load Saved Work</b>, with its percentages, max limits and bonuses. Each student's CA, TEST, CBT, PBT, Total and Grade are checked against the desktop figures.</li>
+        <li>Folders, Student Register names, your Tab 2 percentages / max limits and the signature come too.</li>
+        <li>No duplicates: a course already saved is <b>replaced</b>; if the desktop saved one course twice, the newest copy is kept.</li>
+      </ul>
+    </div>
+    <div>
+      <label>Put the results into</label>
+      {% if owners %}
+      <label class="check"><input type="radio" name="owner" value="me" checked onchange="dtOwner()"> My account ({{ me.full_name }})</label>
+      <label class="check"><input type="radio" name="owner" value="pick" onchange="dtOwner()"> A staff account I choose</label>
+      <select id="dt_pick" name="pick_user" style="margin:.2rem 0 .4rem 1.6rem;display:none">
+        {% for o in owners %}<option value="{{ o.id }}">{{ o.full_name }} (@{{ o.username }} · {{ ROLES[o.role] }})</option>{% endfor %}
+      </select>
+      <label class="check"><input type="radio" name="owner" value="new" onchange="dtOwner()"> A new lecturer account</label>
+      <div id="dt_new" class="form-grid" style="display:none;margin:.3rem 0 0 1.6rem">
+        <div><label>Full name</label><input name="new_name" placeholder="e.g. Engr. Adigun"></div>
+        <div><label>Username</label><input name="new_username" placeholder="e.g. adigun"></div>
+        <div><label>Password (6+)</label><input name="new_password" type="text" placeholder="they change it at first sign-in"></div>
+      </div>
+      {% else %}
+      <p style="margin:.3rem 0"><b>Your account</b> ({{ me.full_name }}).</p>
+      {% endif %}
+      <button class="btn" style="margin-top:.8rem">⬆ Restore desktop backup</button>
+    </div>
+  </div>
+</form>
+<script>
+function dtOwner(){ var v=(document.querySelector('input[name=owner]:checked')||{}).value;
+  var p=document.getElementById('dt_pick'), n=document.getElementById('dt_new'); if(!p) return;
+  p.style.display=v==='pick'?'':'none'; n.style.display=v==='new'?'':'none'; }
+</script>
+{% endblock %}

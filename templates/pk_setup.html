@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>👆 Fingerprint &amp; face sign-in</h1>
+<p class="muted">Staff and students can sign in with fingerprint or face (Windows Hello, Android, Face ID). Browsers allow it only on a <b>secure address with a name</b>, never on a number address like http://{{ ips[-1] if ips else '192.168.0.10' }}:5000. Set one or both addresses below. Each person then adds their device once in My Account (students: 🔑 Password).</p>
+{% if missing %}<p class="flash error">⚠ {{ missing }}</p>{% endif %}
+{% if tls.error and 'cheroot' in tls.error %}<p class="flash error">⚠ The secure door did not start: the package 'cheroot' is missing. Close the app and run install.bat once (internet needed), then start.bat.</p>{% endif %}
+<form method="post" style="margin-bottom:1rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="onoff">
+  Status: <b>{{ 'OFF' if off else 'ON' }}</b> {% if not tls.running %}<span class="flash warn" style="display:inline-block;padding:.2rem .6rem">⚠ The secure door is not running here{{ ': ' ~ tls.error if tls.error }}. It starts with the installed app.</span>{% endif %}
+  <button class="btn ghost small">{{ 'Turn on' if off else 'Turn off' }}</button></form>
+<div class="grid g2">
+  <form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="local">
+    <h2>🏠 A. Local address (free)</h2>
+    <p class="muted" style="margin-top:0">The app makes its own certificate. Each phone / PC installs it <b>once</b> from <a href="{{ url_for('pk_trust') }}">/trust</a> (there is a QR code there).</p>
+    {% if auto %}<p class="flash ok small" style="margin:.3rem 0">🔄 Following this PC's number{% if ip_now %} ({{ ip_now }}){% endif %}: the address is <b>{{ local_url }}</b>. The name below is used only if you turn this off.</p>{% endif %}
+    <div class="field"><label>Local name</label><input type="text" name="local_name" value="{{ local }}" required placeholder="{{ pc }}.local"></div>
+    <p class="small">Address: <b>{{ local_url }}</b><br>
+      Names ending in <b>.local</b> work when the name is this PC's name ({{ pc }}.local): Windows answers for it on the WiFi. For any other name, add it on the WiFi router (DNS / "static host": name → {{ ips[-1] if ips else 'this PC' }}).</p>
+    <button class="btn green">Save local name</button>
+    <a class="btn ghost" href="{{ url_for('pk_trust') }}">📱 Certificate page + QR</a>
+  </form>
+  <form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="auto">
+    <h2>🔄 Follow this PC's number (any phone, Android too)</h2>
+    <p class="muted" style="margin-top:0">The address is made from this PC's number, e.g. <b>{{ (ip_now or '172.23.20.26')|replace('.', '-') }}.sslip.io</b>. A free public service (sslip.io) turns that name back into the number, so every phone finds it (phones need internet for that). The certificate covers it; nothing new to install.</p>
+    <p class="small">When the number changes (another router or hotspot), the address changes by itself, the sign-in page tells everyone, and each person is asked to add their fingerprint / face again after signing in with the password.{% if changed %}<br><b>Last change: {{ changed }}.</b>{% endif %}</p>
+    <label style="display:flex;gap:.5rem;align-items:center;font-weight:700"><input type="checkbox" name="auto" value="1" {{ 'checked' if auto }} onchange="this.form.submit()"> Follow this PC's number automatically</label>
+    <p class="small muted">Now: {{ ip_now or 'no network' }}{% if ip_now %} → https://{{ ip_now|replace('.', '-') }}.sslip.io:{{ port }}{% endif %}</p>
+  </form>
+  <form class="card" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="domain">
+    <h2>🌐 B. Department domain (nothing to install)</h2>
+    <p class="muted" style="margin-top:0">For a name you own, e.g. <b>results.yourschool.edu.ng</b>. At the domain's DNS add an <b>A record</b>: that name → <b>{{ ips[-1] if ips else 'this PC address' }}</b> (this PC on the WiFi). Get a free certificate for the name (Let's Encrypt, e.g. with win-acme using the DNS check) and upload it here.</p>
+    <div class="field"><label>Domain name</label><input type="text" name="domain" value="{{ domain }}" placeholder="results.yourschool.edu.ng"></div>
+    {% if dom %}<p class="small {{ 'flash warn' if dom.days < 15 }}">Certificate for <b>{{ dom.names|join(', ') }}</b>, valid until <b>{{ dom.expires }}</b> ({{ dom.days }} days{{ ': renew it and upload the new one' if dom.days < 15 }}).<br>Address: <b>{{ domain_url }}</b></p>{% endif %}
+    <div class="field"><label>Certificate (fullchain.pem / .crt) and key (privkey.pem / .key)</label>
+      <input type="file" name="cert" accept=".pem,.crt,.cer"> <input type="file" name="key" accept=".pem,.key"></div>
+    <div class="field"><label>or one .pfx / .p12 file and its password</label>
+      <input type="file" name="pfx" accept=".pfx,.p12"> <input type="password" name="pfx_password" autocomplete="new-password" placeholder="password of the .pfx (if any)"></div>
+    <button class="btn green">Save department address</button>
+    {% if domain or dom %}</form><form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="remove_domain"><button class="btn ghost small" onclick="return confirm('Remove the department address and its certificate?')">Remove</button>{% endif %}
+  </form>
+</div>
+<div class="card"><h2>Registered devices ({{ keys|length }})</h2>
+  {% if keys %}<table class="table"><thead><tr><th>Person</th><th>Device</th><th>Address</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody>
+  {% for k in keys %}<tr><td>{% if k.user_id %}{{ k.full_name or k.username }} <span class="muted small">({{ k.role }})</span>{% else %}🎓 {{ k.matric }}{% endif %}</td>
+    <td>{{ k.device }}</td><td>{{ k.rp_id }}{% if k.rp_id not in valid %} <span class="tag warn">old address</span>{% endif %}</td><td>{{ (k.created_at or '')[:10] }}</td><td>{{ (k.last_used or '')[:16]|replace('T', ' ') }}</td>
+    <td><form method="post" action="{{ url_for('pk_remove') }}" onsubmit="return confirm('Remove this device?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ k.id }}"><button class="btn ghost small">🗑 Remove</button></form></td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="muted">None yet.</p>{% endif %}
+  {% if keys|selectattr('rp_id', 'in', valid)|list|length < keys|length %}<form method="post" style="margin:.5rem 0"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="remove_old"><button class="btn ghost small" onclick="return confirm('Remove every device of an old address? They cannot sign in there any more anyway.')">🗑 Remove all devices of old addresses</button></form>{% endif %}
+  <p class="muted small">Remove a device when a phone is lost or stolen. The person can still sign in with the password.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>{{ '🖥 CBT exam questions' if kind == 'cbt' else '📝 Theory exam questions' }} <small class="muted">· from {{ mat.title }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('mat_view', mid=mat.id) }}">← Back</a></div>
+<form method="post" class="no-draft" id="me-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}">
+<div class="card">
+  <div class="form-grid">
+    <div class="field"><label>From</label><select name="from" onchange="this.form.submit()">{% for lb in labels %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == a }}>{{ lb }}</option>{% endfor %}</select></div>
+    <div class="field"><label>To</label><select name="to" onchange="this.form.submit()">{% for lb in labels %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 == b }}>{{ lb }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Areas from</label><select name="by" onchange="this.form.submit()"><option value="cur" {{ 'selected' if by == 'cur' }}>the curriculum (General Objectives)</option><option value="head" {{ 'selected' if by != 'cur' }}>the headings of the material</option></select></div>
+    {% if kind == 'cbt' %}<div class="field"><label>Number of questions</label><input type="number" name="n" value="{{ total }}" min="5" max="400"></div>
+    {% else %}<div class="field"><label>Course units</label><select name="units" onchange="this.form.submit()">{% for u in (1, 2, 3, 4) %}<option {{ 'selected' if u == units }}>{{ u }}</option>{% endfor %}</select></div>{% endif %}
+  </div>
+  {% if by == 'cur' and not objs %}<p class="flash warn" style="margin:.4rem 0 0">The curriculum of {{ mat.code }} was not found in Curriculum, so the areas are the headings of the material.</p>{% endif %}
+  {% if kind == 'theory' %}
+  <div class="me-style"><b>Question style</b>
+    <label class="me-opt {{ 'on' if style != 'detailed' }}"><input type="radio" name="style" value="simple" {{ 'checked' if style != 'detailed' }}>
+      <span><b>Simple</b><small>Each question has (a) and (b).<br>e.g. 3. (a) Define stopping sight distance. (b) State THREE factors on which it depends.</small></span></label>
+    <label class="me-opt {{ 'on' if style == 'detailed' }}"><input type="radio" name="style" value="detailed" {{ 'checked' if style == 'detailed' }}>
+      <span><b>Detailed — like Question 1</b><small>Every question: (a) Define the following terms: (i) (ii) (iii), then (b).<br>Needs more notes; a question without enough terms stays simple (you are told which).</small>
+        <span class="me-rom">Roman parts under (a): <select name="n_a">{% for v in (2, 3, 4, 5, 6) %}<option {{ 'selected' if v|string == n_a|string }}>{{ v }}</option>{% endfor %}</select>
+          &nbsp; under (b): <select name="n_b"><option value="0" {{ 'selected' if n_b|string == '0' }}>none</option>{% for v in (2, 3, 4, 5, 6) %}<option {{ 'selected' if v|string == n_b|string }}>{{ v }}</option>{% endfor %}</select></span>
+        <small>Your choice, up to (vi) — e.g. (a) (i) (ii) (iii) (iv) and (b) (i) (ii). The marks are shared so each question keeps its total.</small></span></label>
+  </div>
+  <label class="chk" style="margin-top:.7rem"><input type="checkbox" name="calc" value="1" {{ 'checked' if request.values.get('calc', '1') == '1' }}>
+    <b>Add calculation parts from the worked examples in the notes</b> <small class="muted">(“Example … Solution …” — the solution goes into the marking guide; the calculation carries the bigger marks)</small></label>
+  <p class="muted" style="margin:.5rem 0 0">{{ units }} unit(s): <b>{{ printed }} questions</b> printed, answer {{ answer }}, <b>{{ each }} marks each</b> (total 60), Question 1 compulsory · {{ time_allowed }} — {{ cls }}</p>{% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Areas to cover</h2>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th style="width:2rem"></th><th>Area</th><th>Pages found</th><th class="c">{{ 'Questions' if kind == 'cbt' else 'Printed questions' }}</th></tr></thead><tbody>
+  {% for ar in areas %}<tr class="{{ '' if ar.idx else 'me-none' }}">
+    <td><input type="checkbox" name="area" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in picked and ar.idx }} {{ 'disabled' if not ar.idx }} onchange="this.form.submit()"></td>
+    <td><b>{{ ar.name }}</b></td>
+    <td>{% if ar.idx %}{% if ar.idx|length > 1 and ar.idx[-1] - ar.idx[0] + 1 == ar.idx|length %}{{ ar.pages[0] }} – {{ ar.pages[-1] }}{% else %}{{ ar.pages|join(', ') }}{% endif %}{% else %}<span class="me-warn">⚠ none in this material</span>{% endif %}</td>
+    <td class="c">{% if ar.idx and loop.index0 in picked %}<b>{{ ar.plan if ar.plan is defined else '' }}</b>{% else %}—{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if kind == 'theory' %}<p class="muted" style="font-size:.85rem;margin:.4rem 0 0">Question 1 (compulsory) takes definitions from across the material; the other questions come from the areas in order.</p>{% endif %}
+</div>
+<div class="card">
+  {% if existing and existing.status in ('SUBMITTED', 'APPROVED') %}<p class="flash error" style="margin:0">The {{ 'CBT' if kind == 'cbt' else 'theory' }} questions of {{ mat.code }} ({{ cls }}) are already {{ existing.status|lower }} — they cannot be changed here.</p>
+  {% else %}
+    {% if existing and (nq or (kind == 'theory' and existing.body)) %}
+      <div class="row" style="gap:1rem;margin-bottom:.6rem"><b>{{ mat.code }} already has {{ nq ~ ' CBT questions' if kind == 'cbt' else 'theory questions' }}:</b>
+        {% if kind == 'cbt' %}<label class="chk"><input type="radio" name="mode" value="add" checked> Add the new ones</label>{% endif %}
+        <label class="chk"><input type="radio" name="mode" value="replace" {{ 'checked' if kind == 'theory' }}> Replace them</label></div>
+    {% endif %}
+    <button class="btn gold" name="go" value="1">{{ '🖥 Create the CBT questions' if kind == 'cbt' else '📝 Create the theory questions + marking guide' }}</button>
+    <p class="muted" style="font-size:.8rem;margin:.5rem 0 0">Made by the app from the text of the pages, with no internet. {{ 'They go into Exam Questions → CBT as the Excel layout (TRUE in column C).' if kind == 'cbt' else 'The marking guide is filled from the notes, and calculations come with the solution from the worked examples.' }} Check them, then submit to the HOD as usual.</p>
+    {% if ai_allowed() %}<div class="ai-box"><div class="field" style="margin:.6rem 0 .4rem"><label>✨ Or let the AI write them from these pages <span class="small muted">(needs internet; anything for the AI, optional)</span></label>
+      <input type="text" name="extra" placeholder="e.g. more calculations; harder questions; simple English"></div>
+      <button class="btn green" name="go" value="ai" onclick="var b=this;setTimeout(function(){b.disabled=true;b.textContent='⏳ The AI is writing… (10 to 60 seconds)'},10)">✨ Write them with {{ ai_name() }}</button></div>{% endif %}
+  {% endif %}
+</div>
+</form>
+{% endblock %}

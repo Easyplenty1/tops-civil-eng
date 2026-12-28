@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1>✎ Mark written answers <small class="muted">· {{ t.name }} · {{ t.code }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('live_test', tid=t.id) }}">← Back to the test</a></div>
+<form method="post" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% for i in w %}<div class="card"><h2 style="margin-top:0">Question {{ loop.index }} <small class="muted">({{ '%g'|format(qs[i].marks) }} marks)</small></h2>
+  <p style="margin-top:0">{{ qs[i].q }}</p>{% if qs[i].ans %}<p class="muted" style="font-size:.85rem">Your marking note: {{ qs[i].ans }}</p>{% endif %}
+  {% for x in xs %}<div class="lt-ans-row"><div><b>{{ x.matric }}</b> <small class="muted">{{ x.name }}</small><div class="lt-said">{{ x.ans.get(i|string) or '— no answer —' }}</div></div>
+    <label>Mark <input name="m_{{ x.matric }}_{{ i }}" type="number" min="0" max="{{ qs[i].marks }}" step="0.5" value="{{ x.man.get(i|string, '') }}" style="width:5rem"> / {{ '%g'|format(qs[i].marks) }}</label></div>{% endfor %}
+  {% if not xs %}<p class="muted">Nobody has submitted yet.</p>{% endif %}
+</div>{% endfor %}
+<button class="btn green">💾 Save marks</button>
+</form>
+{% endblock %}

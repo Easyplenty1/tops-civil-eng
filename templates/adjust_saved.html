@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">⚖ Adjust Saved Marks</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('saved_work') }}">← Back to Load Saved Work</a></div>
+<p class="muted" style="margin-top:0">Change CA, TEST or CBT for chosen students <b>directly inside their saved results</b> — no need to open each result. One student can be in several courses: each course gets its own row.</p>
+
+<form class="card" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>1. Which students?</h2>
+  <div class="form-grid">
+    <div class="field" style="grid-column: span 2"><label>Type or paste matric numbers (one per line, or separated by commas / spaces)</label>
+      <textarea name="matrics" rows="3" placeholder="25HCE001&#10;25HCE014">{{ matrics|join('\n') }}</textarea></div>
+    <div class="field"><label>…or upload a list (Excel / CSV / Word / PDF)</label><input type="file" name="file" accept=".xlsx,.xlsm,.csv,.docx,.pdf"></div>
+  </div>
+  <div class="row">
+    <button class="btn green" name="action" value="find">➕ Find in saved results</button>
+    <button class="btn ghost" name="action" value="clear" formnovalidate>🗑 Clear</button>
+  </div>
+</form>
+
+{% if matrics %}
+<form class="card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="action" value="save">
+  <input type="hidden" name="keep" value="{{ matrics|join(' ') }}">
+  <div class="card-head"><h2 style="margin:0">2. Type the new marks</h2><div class="spacer"></div>
+    <span class="muted">{{ rows|length }} row(s) for {{ matrics|length }} student(s)</span></div>
+  {% if missing %}<div class="flash warn">Not found in any of your saved results: {{ missing|join(', ') }}</div>{% endif %}
+  {% if rows %}
+  <div class="row adj-quick" style="margin-bottom:.6rem">
+    <b>Quick add to ticked rows:</b>
+    <label>+CA <input type="number" step="any" id="q_ca" value="0"></label>
+    <label>+TEST <input type="number" step="any" id="q_test" value="0"></label>
+    <label>+CBT <input type="number" step="any" id="q_cbt" value="0"></label>
+    <button type="button" class="btn small" id="qadd">Add</button>
+    <small class="muted">(use a minus number to remove marks)</small>
+  </div>
+  <div class="table-wrap"><table class="entry">
+    <thead><tr><th class="c"><input type="checkbox" id="tickall" checked></th><th>Matric No</th><th>Name</th><th>Course</th>
+      <th class="c">CA</th><th class="c">TEST</th><th class="c">CBT</th><th class="c">PBT</th><th class="c">Total</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set lim = limits[r.sid] %}{% set ok = editable(r) %}
+      <tr class="{{ '' if ok else 'locked' }}">
+        <td class="c">{% if ok %}<input type="checkbox" class="rt" checked>{% endif %}</td>
+        <td><b>{{ r.matric }}</b></td><td>{{ r.name }}</td>
+        <td><b>{{ r.course_code }}</b> <small class="muted">{{ r.level }} · {{ r.semester }} · {{ r.session }}{% if r.programme %} · {{ r.programme }}{% endif %}</small>
+          {% if not ok %}<br><span class="pill {{ r.status }}">{{ STATUS_LABEL[r.status] }} — locked</span>{% endif %}</td>
+        {% for k in ['ca','test','cbt'] %}
+        <td class="c"><input type="hidden" name="o_{{ r.sid }}_{{ k }}_{{ r.matric }}" value="{{ r[k]|n }}">
+          <input class="sc" inputmode="decimal" name="v_{{ r.sid }}_{{ k }}_{{ r.matric }}" value="{{ r[k]|n }}" data-max="{{ lim[k] or 0 }}" {{ 'disabled' if not ok }}>
+          {% if lim[k] %}<small class="muted" style="display:block;font-size:.7rem">limit {{ lim[k]|n }}</small>{% endif %}</td>
+        {% endfor %}
+        <td class="num">{{ r.pbt|n }}</td><td class="num"><b>{{ 'No ATT' if r.no_att else (r.total if r.total is not none else 'ABS') }}</b></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted" style="font-size:.85rem">Type the <b>final</b> mark. Anything above a course's limit is held at the limit; Total and Grade are recomputed and the saved result is replaced (no copy is made). Only results that are Draft or Returned can be changed.</p>
+  <button class="btn green">✅ Apply changes &amp; save</button>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var ta=document.getElementById('tickall'); if(!ta) return;
+  ta.addEventListener('change',function(){ document.querySelectorAll('.rt').forEach(function(c){ c.checked=ta.checked; }); });
+  document.getElementById('qadd').addEventListener('click',function(){
+    ['ca','test','cbt'].forEach(function(k){
+      var add=parseFloat(document.getElementById('q_'+k).value)||0; if(!add) return;
+      document.querySelectorAll('tbody tr').forEach(function(tr){
+        var t=tr.querySelector('.rt'); if(!t||!t.checked) return;
+        var inp=tr.querySelector('input[name^="v_"][name*="_'+k+'_"]'); if(!inp) return;
+        var v=(parseFloat(inp.value)||0)+add, mx=parseFloat(inp.dataset.max)||0;
+        if(mx>0) v=Math.min(v,mx); v=Math.max(0,v); inp.value=Math.round(v*100)/100; inp.classList.add('changed');
+      });
+    });
+  });
+  document.querySelectorAll('input.sc').forEach(function(i){ i.addEventListener('input',function(){ i.classList.add('changed'); }); });
+})();
+</script>
+{% endblock %}

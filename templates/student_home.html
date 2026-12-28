@@ -1,0 +1,81 @@
+{% extends "student_base.html" %}
+{% block title %}My dashboard · Student Portal{% endblock %}
+{% block content %}
+<div class="stu-hero">
+  <div class="stu-photo">{% if s.passport %}<img src="{{ url_for('student_passport_img', matric=s.matric) }}?t={{ range(1, 99999)|random }}" alt="passport">{% else %}<span>📷</span>{% endif %}</div>
+  <div class="stu-id"><h1>{{ s.name }}</h1><p><b>{{ s.matric }}</b>{% if s.profile.phone %} · {{ s.profile.phone }}{% endif %}{% if s.profile.email %} · {{ s.profile.email }}{% endif %}</p>
+    <div class="stu-meter"><div style="width:{{ (100 * filled / total)|round|int }}%"></div></div>
+    <small class="muted">Profile {{ (100 * filled / total)|round|int }}% complete{% if filled < total %} — please fill the empty boxes and upload your passport{% endif %}</small></div>
+  <div class="stu-cg">{% if terms %}<b>{{ '%.2f'|format(cgpa) }}</b><span>CGPA · {{ cls }}</span>{% else %}<b>—</b><span>no released results yet</span>{% endif %}</div>
+</div>
+{% if pend %}<div class="flash warn">⏳ Waiting for approval: {% for c in pend %}<b>{{ label[c.field] }}</b> → “{{ c.new }}”{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+<nav class="tabs">
+  <a href="?tab=profile" class="{{ 'on' if tab=='profile' }}">👤 My details</a>
+  <a href="?tab=docs" class="{{ 'on' if tab=='docs' }}">📎 Documents ({{ docs|length }})</a>
+  <a href="?tab=results" class="{{ 'on' if tab=='results' }}">📊 My results</a>
+  {% if feat('live') %}<a href="{{ url_for('stu_live') }}">📍 Attendance &amp; ✍ Tests</a>{% endif %}
+  {% if gdrive_on() %}<a href="{{ url_for('stu_drive') }}">☁ My Google Drive</a>{% endif %}
+  {% if feat('materials') or feat('assign') %}<a href="{{ url_for('stu_class') }}">📚 My courses</a>{% endif %}
+  {% if feat('complaints') %}<a href="{{ url_for('stu_complain_list') }}">⚑ My complaints</a>{% endif %}
+  <a href="{{ url_for('student_password') }}">🔑 Password</a>
+</nav>
+<div class="tab-body">
+{% if tab == 'profile' %}
+  <div class="grid g2">
+    <form class="card" method="post" action="{{ url_for('student_profile') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3 style="margin-top:0">My details</h3>
+      <div class="form-grid">
+      {% for k, lab, appr in fields %}<div class="field"><label>{{ lab }}{% if appr %} <small class="muted">(a correction is approved by the HOD)</small>{% endif %}</label>
+        {% if k == 'sex' %}<select name="sex"><option value="">—</option>{% for x in ('Male','Female') %}<option {{ 'selected' if s.profile.sex==x }}>{{ x }}</option>{% endfor %}</select>
+        {% elif k == 'dob' %}<input type="date" name="dob" value="{{ s.profile.dob }}">
+        {% elif k == 'email' %}<input type="email" name="email" value="{{ s.profile.email }}">
+        {% elif k == 'phone' or k == 'nok_phone' %}<input type="tel" name="{{ k }}" value="{{ s.profile[k] }}" inputmode="tel">
+        {% else %}<input name="{{ k }}" value="{{ s.profile[k] or s.defaults.get(k, '') }}">{% endif %}</div>{% endfor %}
+      </div>
+      <button class="btn green">💾 Save my details</button>
+    </form>
+    <div class="card"><h3 style="margin-top:0">Passport photograph</h3>
+      <div class="stu-photo big">{% if s.passport %}<img src="{{ url_for('student_passport_img', matric=s.matric) }}?t={{ range(1, 99999)|random }}" alt="passport">{% else %}<span>📷</span>{% endif %}</div>
+      <form method="post" action="{{ url_for('student_passport') }}" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="file" name="passport" accept="image/png,image/jpeg" required> <button class="btn">Upload</button></form>
+      <p class="muted" style="font-size:.85rem">A clear, recent photo with a plain background. JPG or PNG.</p>
+      <p class="muted" style="font-size:.85rem">Name in the Student Register: <b>{{ s.reg_name or '—' }}</b></p></div>
+  </div>
+{% elif tab == 'docs' %}
+  <div class="grid g2">
+    <form class="card" method="post" action="{{ url_for('student_docs') }}" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3 style="margin-top:0">Upload a document</h3>
+      <div class="field"><label>What is it?</label><select name="kind">{% for k in kinds %}<option>{{ k }}</option>{% endfor %}</select></div>
+      <div class="field"><label>File (PDF, JPG or PNG — up to 5 MB)</label><input type="file" name="doc" accept=".pdf,.jpg,.jpeg,.png" required></div>
+      <button class="btn green">Upload</button></form>
+    <div class="card"><h3 style="margin-top:0">My documents</h3>
+      {% for d in docs %}<div class="doc-row"><span>📄 <b>{{ d.kind }}</b><br><small class="muted">{{ d.filename }} · {{ (d.size / 1024)|round|int }} KB · {{ d.uploaded_at[:10] }}</small></span>
+        <a class="btn small ghost" href="{{ url_for('student_doc', did=d.id) }}" target="_blank">Open</a>
+        <form method="post" action="{{ url_for('student_docs') }}" style="margin:0"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="del-btn" name="delete" value="{{ d.id }}" onclick="return confirm('Delete this document?')">🗑</button></form></div>
+      {% else %}<p class="muted">No documents yet.</p>{% endfor %}</div>
+  </div>
+{% else %}
+  {% if not terms %}<div class="al-empty">Your results will appear here when the department releases them.</div>
+  {% else %}
+  <div class="stu-dl">
+    <div><b>Statement of result</b> <small>— all my semesters on one paper</small>
+      <a class="fbtn pdf" href="{{ url_for('student_results_export', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('student_results_export', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('student_results_export', fmt='xlsx') }}">Excel</a></div>
+    <div><b>Semester results</b> <small>— one paper per semester</small>
+      <a class="fbtn pdf" href="{{ url_for('student_results_export', fmt='pdf', sep=1) }}">PDF</a><a class="fbtn word" href="{{ url_for('student_results_export', fmt='docx', sep=1) }}">Word</a><a class="fbtn xls" href="{{ url_for('student_results_export', fmt='xlsx', sep=1) }}">Excel</a></div>
+  </div>
+  {% for t in terms %}
+  <div class="card">
+    <div class="card-head"><h2 style="margin:0">{{ t.level }} · {{ t.semester }} Semester · {{ t.session }}</h2><span class="spacer"></span>
+      <span class="al-exp"><small>This semester:</small>{% set tk = t.session ~ '|' ~ t.semester %}<a class="fbtn pdf" href="{{ url_for('student_results_export', fmt='pdf', term=tk) }}">PDF</a><a class="fbtn word" href="{{ url_for('student_results_export', fmt='docx', term=tk) }}">Word</a><a class="fbtn xls" href="{{ url_for('student_results_export', fmt='xlsx', term=tk) }}">Excel</a></span></div>
+    {% set ck = my_complaint_keys() if feat('complaints') else {} %}
+    <div class="table-wrap"><table class="stu-res">
+      <thead><tr><th>Course</th><th class="c">Units</th><th class="c">Score</th><th class="c">Grade</th><th class="c">GP</th></tr></thead>
+      <tbody>{% for r in t.rows %}<tr><td><b>{{ r.course_code }}</b>{% if r.other %} <span class="oth-tag">other course</span>{% endif %}{% if feat('complaints') %}{% set kk = (r.course_code|upper|replace(' ', '')) ~ '|' ~ t.session ~ '|' ~ t.semester %}{% if kk in ck %} <a class="cp-flag has" href="{{ url_for('stu_complain_view', cid=ck[kk]) }}" title="Your complaint about this course">⚑ complaint</a>{% else %} <a class="cp-flag" href="{{ url_for('stu_complain_new', code=r.course_code, session=t.session, semester=t.semester) }}" title="A problem with this score? Tell the lecturer and HOD">⚑</a>{% endif %}{% endif %}<small>{{ r.course_title }}</small></td><td class="c">{{ r.units }}</td>
+        <td class="c">{{ r.total if r.total is not none else 'ABS' }}</td><td class="c {{ 'grade-F' if r.grade=='F' }}"><b>{{ r.grade }}</b></td>
+        <td class="c">{{ '%.2f'|format(r.gp) if r.gp is not none else '' }}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="stu-sum"><div><small>This semester</small><span>TNU <b>{{ t.tnu }}</b></span><span>TCP <b>{{ '%.1f'|format(t.tcp) }}</b></span><span>GPA <b>{{ '%.2f'|format(t.gpa) }}</b></span></div>
+      <div class="cum"><small>Cumulative</small><span>TNU <b>{{ t.cum[0] }}</b></span><span>TCP <b>{{ '%.1f'|format(t.cum[1]) }}</b></span><span>CGPA <b>{{ '%.2f'|format(t.cum[2]) }}</b></span></div></div>
+  </div>{% endfor %}{% endif %}
+{% endif %}
+</div>
+{% endblock %}

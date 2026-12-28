@@ -1,0 +1,43 @@
+{# 3.0 Nov: where the backups are kept. Included in Automatic backups (with the form) and Backup & Restore (status). #}
+{% set bp = backup_places() %}
+<div class="card bp-card" id="places">
+  <h2 style="margin-top:0">🗂 Your backups are kept in three places</h2>
+  <div class="bp-grid">
+    <div class="bp ok"><b>💻 This PC</b><br><small>Every 15 minutes and at sign-out.</small><br>
+      <span>{{ ('Last: ' ~ bp.pc_last) if bp.pc_last else 'No backup yet' }}</span></div>
+    <div class="bp {{ 'bad' if (not bp.mirror or bp.mirror_old or bp.mirror_same_disk) else 'ok' }}"><b>💽 Second place (another disk)</b><br>
+      <small>{{ bp.mirror if bp.mirror else 'Not set: choose a flash drive, D: drive or another PC below.' }}</small><br>
+      {% if bp.mirror %}<span>{{ ('Last copy: ' ~ bp.mirror_last) if bp.mirror_last else 'No copy yet' }}</span>{% endif %}
+      {% if bp.mirror_same_disk %}<br><small class="err">⚠ Same disk as the app's data: it would not survive a disk failure.</small>{% endif %}
+      {% if bp.mirror and bp.mirror_old %}<br><small class="err">⚠ No copy for more than 2 days. Is the drive plugged in?</small>{% endif %}
+      {% if bp.mirror_err %}<br><small class="err">{{ bp.mirror_err }}</small>{% endif %}</div>
+    <div class="bp {{ 'bad' if (not bp.gmail_on or bp.gmail_old) else 'ok' }}"><b>📧 Gmail</b><br>
+      <small>{% if not bp.mail_ready %}Email is not set up yet.{% elif bp.gmail_on %}To {{ bp.gmail_to }}, once a day from {{ '%02d'|format(bp.gmail_hour) }}:00.{% else %}Off.{% endif %}</small><br>
+      {% if bp.gmail_on %}<span>{{ ('Last sent: ' ~ bp.gmail_last) if bp.gmail_last else 'Nothing sent yet' }}</span>
+      {% if bp.gmail_wait %}<br><small>{{ bp.gmail_wait }} waiting for internet</small>{% endif %}
+      {% if bp.gmail_old %}<br><small class="err">⚠ No backup email for more than 2 days. Does this PC have internet?</small>{% endif %}{% endif %}</div>
+  </div>
+  {% if with_form %}
+  <form method="post" action="{{ url_for('backup_places') }}" class="no-draft" style="margin-top:1rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid">
+      <div><label>Second place: folder on another disk</label>
+        <input name="mirror" value="{{ bp.mirror }}" placeholder="E:\  or  D:\TOPS Backups  or  \\OTHER-PC\Backups">
+        <small class="muted">A flash drive, an external disk, a D: drive or a shared folder on another PC. Leave empty to stop.</small></div>
+      <div><label class="chk"><input type="checkbox" name="gmail" {{ 'checked' if bp.gmail_pref }}> Email the backup to Gmail every day</label>
+        <input name="gmail_to" value="{{ bp.gmail_to_set }}" placeholder="yourname@gmail.com">
+        <small class="muted">Empty = your own confirmed email. {% if not bp.mail_ready %}<a href="{{ url_for('mail_setup') }}">Set up the email first ›</a>{% endif %}</small></div>
+      <div><label>Send the daily backup from</label>
+        <select name="hour">{% for h in range(7, 22) %}<option value="{{ h }}" {{ 'selected' if h == bp.gmail_hour }}>{{ '%02d'|format(h) }}:00</option>{% endfor %}</select>
+        <small class="muted">At the first chance after this time. If the PC was off a whole day, it goes at once.</small></div>
+    </div>
+    <div class="row" style="margin-top:.6rem;gap:.5rem">
+      <button class="btn green" name="action" value="save">💾 Save</button>
+      <button class="btn ghost" name="action" value="test" formnovalidate>Test the folder</button>
+      <button class="btn ghost" name="action" value="gmail_now" formnovalidate>📧 Send a backup to Gmail now</button>
+    </div>
+  </form>
+  {% else %}
+  <p style="margin:.6rem 0 0"><a href="{{ url_for('auto_backups') }}#places">Change where backups are kept ›</a></p>
+  {% endif %}
+</div>

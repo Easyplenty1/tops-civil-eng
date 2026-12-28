@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% macro rel(s) %}{% if s.released_at %}<span class="pill APPROVED" title="released by {{ s.released_by }}">🔓 Released</span>{% else %}<span class="pill DRAFT">🔒 Not released</span>{% endif %}
+  {% if can_release() %}<form method="post" action="{{ url_for('results_release') }}" style="display:inline" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="sheet" value="{{ s.id }}"><input type="hidden" name="back" value="{{ back }}">
+    {% if s.released_at %}<button class="btn small ghost" name="act" value="hold" onclick="return confirm('Hold back {{ s.course_code }}? The students will no longer see it.')">🔒 Hold back</button>
+    {% else %}<button class="btn small gold" name="act" value="release">🔓 Release</button>{% endif %}</form>{% endif %}{% endmacro %}
+{% macro info(s, late) %}
+  <div class="co-sent"><span class="pill APPROVED">✅ Sent {{ s.when }}</span>{% if late %} <span class="pill LATE">Late</span>{% endif %}
+    {% if s.replaced %}<span class="pill INDRAFT" title="The lecturer sent this course again: the newest copy replaced the earlier one(s).">♻ sent again · {{ s.replaced }} earlier copy replaced</span>{% endif %}
+    <br><small>by <b>{{ s.owner_name }}</b> · {{ s.n }} students{% if s.programme %} · {{ s.programme }}{% endif %}{% if not lec_has_sig(s.owner_id) %} · <span style="color:#b42318">no lecturer signature yet</span>{% endif %}{% if parts_missing(s.id) %} · <span style="color:#b45309">totals only</span>{% endif %}</small></div>
+{% endmacro %}
+{% macro act(s) %}
+  <div class="co-act">
+    <a class="btn small green" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}">Open</a>
+    <a class="fbtn pdf" href="{{ url_for('sheet_export', sheet_id=s.id, ext='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('sheet_export', sheet_id=s.id, ext='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('sheet_export', sheet_id=s.id, ext='xlsx') }}">Excel</a>
+    {{ rel(s) }}
+    {% if me.role in ('hod', 'admin') %}<details class="co-com"><summary>💬 Comment{% if s.n_com %} ({{ s.n_com }}){% endif %}</summary>
+      <form method="post" action="{{ url_for('sheet_comment', sheet_id=s.id) }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}">
+        <textarea name="body" rows="2" placeholder="Your comment to {{ s.owner_name }} on {{ s.course_code }}" required></textarea>
+        <button class="btn small green">Send comment</button> <a class="small" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}#comments">see the conversation</a></form></details>
+    {% elif s.n_com %}<a class="small" href="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}#comments">💬 {{ s.n_com }} comment(s)</a>{% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#166534,#22c55e)">📥</span><div><h1>Results collation</h1>
+    <p>The lecturers' results, session by session, semester by semester, level by level · a folder of Load Saved Work</p></div></div>
+  <a class="al-link" href="{{ url_for('saved_work') }}">← Load Saved Work</a>
+</div>
+
+<div class="co-switch"><a class="on" href="{{ url_for('collation') }}">📥 Results collation</a><a href="{{ url_for('exam_collation') }}">📝 Exam collation</a></div>
+<style>.co-switch{display:flex;gap:.4rem;margin:.2rem 0 .7rem}.co-switch a{padding:.45rem 1rem;border-radius:12px;background:#eef4f0;color:#14532d;font-weight:800;text-decoration:none}.co-switch a.on{background:#166534;color:#fff}</style>
+<div class="co-tabs"><span class="co-lab">Session</span>{% for x in sessions %}<a class="{{ 'on' if x == ses }}" href="{{ url_for('collation', session=x) }}">{{ x }}</a>{% endfor %}</div>
+<div class="co-tabs"><span class="co-lab">Semester</span>{% for x in ('First', 'Second') %}<a class="{{ 'on' if x == sem }}" href="{{ url_for('collation', session=ses, semester=x) }}">{{ x }} Semester</a>{% endfor %}</div>
+
+<div class="grid g4" style="margin:.8rem 0">
+  <div class="stat"><b>{{ c.total }}</b><span>Allocated courses</span></div>
+  <div class="stat"><b>{{ c.received }}</b><span>✅ Sent</span></div>
+  <div class="stat {{ 'red' if c.total - c.received else 'gold' }}"><b>{{ c.total - c.received }}</b><span>⏳ Not sent{% if c.late %} · {{ c.late }} late{% endif %}</span></div>
+  <div class="stat blue"><b>{{ c.other }}</b><span>Other results</span></div>
+</div>
+<p class="muted small" style="margin-top:0">A result is final as soon as the lecturer sends it (nothing to receive or approve). If he sends a course again, the new one replaces the earlier copy here. Students see a result only after the HOD or Admin 🔓 releases it.</p>
+
+<div class="card co-box">
+  {% if feat('deadlines') %}<div class="co-row"><b>📅 Due date:</b> {% if c.due %}{{ c.due|nice_date }}{% else %}<span class="muted">none set</span>{% endif %}
+    {% if me.role in ('hod', 'admin') %}<form method="post" action="{{ url_for('inbox_due') }}" class="row" style="gap:.4rem;display:inline-flex"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">
+      <input type="date" name="due_on" value="{{ c.due }}" style="width:auto"><button class="btn small gold">{{ 'Change' if c.due else 'Set' }}</button></form>{% endif %}</div>{% endif %}
+  <form class="co-row" method="get" action="{{ url_for('inbox_export_all') }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="other" value="1"><input type="hidden" name="back" value="{{ back }}">
+    <b>📦 Export at once:</b>
+    <select name="cls" style="width:auto"><option value="">All levels</option>{% for l in levels %}<option {{ 'selected' if l == lv }}>{{ l }}</option>{% endfor %}</select>
+    <select name="fmt" style="width:auto"><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option><option value="all">All three (PDF + Word + Excel)</option></select>
+    <select name="mode" style="width:auto"><option value="one">One file, each course on its own page</option><option value="zip">ZIP, one file per course</option></select>
+    <button class="btn small green">⬇ Export</button>
+  </form>
+  <form class="co-row" method="get" action="{{ url_for('inbox_export_nopbt') }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">
+    <b>🚫 Students absent from the examination:</b>
+    <select name="cls" style="width:auto"><option value="">All levels</option>{% for l in levels %}<option {{ 'selected' if l == lv }}>{{ l }}</option>{% endfor %}</select>
+    <select name="layout" style="width:auto"><option value="list">One list of all courses</option><option value="course">ZIP, one file per course</option><option value="one">One file, a page per course</option></select>
+    <select name="fmt" style="width:auto"><option value="pdf">PDF</option><option value="docx">Word</option><option value="xlsx">Excel</option></select>
+    <button class="btn small green">⬇ Export</button>
+  </form>
+  <div class="co-row"><b>📋 Collation report</b> <small class="muted">(sent with lecturer, date and time; not sent with names and courses):</small>
+    <a class="fbtn pdf" href="{{ url_for('collation_report', fmt='pdf', session=ses, semester=sem) }}">PDF</a><a class="fbtn word" href="{{ url_for('collation_report', fmt='docx', session=ses, semester=sem) }}">Word</a><a class="fbtn xls" href="{{ url_for('collation_report', fmt='xlsx', session=ses, semester=sem) }}">Excel</a></div>
+  {% if can_release() and c.unreleased %}<form class="co-row" method="post" action="{{ url_for('results_release') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">
+    <b>🔓 Release to students:</b> <small class="muted">{{ c.unreleased }} sent result(s) not released yet</small>
+    <select name="level" style="width:auto"><option value="">All levels</option>{% for l in levels %}<option>{{ l }}</option>{% endfor %}</select>
+    <button class="btn small gold" onclick="return confirm('Release these results to the students now?')">🔓 Release</button></form>{% endif %}
+</div>
+
+{% if not c.groups %}<div class="al-empty">No Course Allocation and no sent result for {{ sem }} Semester {{ ses }} yet.</div>{% endif %}
+<div class="co-tabs" style="margin-top:.6rem"><span class="co-lab">Level</span><a class="{{ 'on' if not lv }}" href="{{ url_for('collation', session=ses, semester=sem) }}">All</a>{% for g in c.groups %}<a class="{{ 'on' if lv == g.level }}" href="{{ url_for('collation', session=ses, semester=sem, level=g.level) }}">{{ g.level }}</a>{% endfor %}</div>
+
+{% for g in c.groups if not lv or g.level == lv %}
+<div class="card co-lv">
+  {% set n_in = g.rows|selectattr('sheets')|list|length %}
+  <h2>{{ g.level }} <small class="muted">· {{ n_in }} of {{ g.rows|length }} sent{% if g.other %} · {{ g.other|length }} other{% endif %}</small></h2>
+  <div class="table-wrap"><table class="al-t co-t"><thead><tr><th>Course</th><th>Lecturer expected</th><th>Result</th><th>Export · comment</th></tr></thead><tbody>
+  {% for r in g.rows %}<tr class="{{ 'co-miss' if not r.sheets }}">
+    <td><b>{{ r.code }}</b><br><small>{{ r.title }}</small></td><td>{{ r.staff or '' }}</td>
+    {% if r.sheets %}<td>{% for s in r.sheets %}{{ info(s, r.late) }}{% endfor %}</td><td>{% for s in r.sheets %}{{ act(s) }}{% endfor %}</td>
+    {% else %}<td colspan="2"><span class="pill DRAFT">⏳ Not sent</span> {% if r.draft %}<small class="muted">✏ draft started, last changed {{ r.draft[:16] }}</small>{% else %}<small class="muted">nothing yet</small>{% endif %}{% if r.late %} <span class="pill LATE">Late</span>{% endif %}
+      {% if r.user_id and feat('deadlines') %}<form method="post" action="{{ url_for('inbox_remind') }}" style="display:inline" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}"><input type="hidden" name="who" value="{{ r.user_id }}|{{ r.code }}"><button class="btn small ghost">⏰ Remind</button></form>{% endif %}</td>{% endif %}
+  </tr>{% endfor %}
+  {% for s in g.other %}<tr><td><b>{{ s.course_code }}</b><br><small>{{ s.course_title }} <i>(not in the allocation)</i></small></td><td>{{ s.owner_name }}</td><td>{{ info(s, False) }}</td><td>{{ act(s) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endfor %}
+
+<div class="card co-lv">
+  <h2>⏳ Not sent yet <small class="muted">· lecturers and the courses expected from them</small></h2>
+  {% if c.missing %}
+  {% if feat('deadlines') %}<form method="post" action="{{ url_for('inbox_remind') }}" class="no-draft" style="margin-bottom:.5rem"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">
+    {% for m in c.missing if m.user_id %}{% for x in m.courses %}<input type="hidden" name="who" value="{{ m.user_id }}|{{ x.code }}">{% endfor %}{% endfor %}
+    <button class="btn small gold">⏰ Remind all of them</button></form>{% endif %}
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Lecturer</th><th>Courses expected</th><th></th></tr></thead><tbody>
+  {% for m in c.missing %}<tr><td><b>{{ m.staff or '(no name)' }}</b>{% if not m.user_id %}<br><small class="muted">no account in the app</small>{% endif %}</td>
+    <td>{% for x in m.courses %}<span class="co-chip">{{ x.code }} · {{ x.level }}{% if x.draft %} ✏{% endif %}</span>{% endfor %}</td>
+    <td>{% if m.user_id and feat('deadlines') %}<form method="post" action="{{ url_for('inbox_remind') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="back" value="{{ back }}">{% for x in m.courses %}<input type="hidden" name="who" value="{{ m.user_id }}|{{ x.code }}">{% endfor %}<button class="btn small ghost">⏰ Remind</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="small muted">✏ = a draft is started.</p>
+  {% else %}<p class="muted" style="margin:0">✅ Every allocated course of {{ sem }} Semester {{ ses }} has been sent.</p>{% endif %}
+</div>
+<style>
+.co-tabs{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin:.3rem 0}.co-tabs a{padding:.35rem .8rem;border-radius:999px;background:#eef4f0;color:#14532d;text-decoration:none;font-weight:700;font-size:.88rem}.co-tabs a.on{background:var(--green,#166534);color:#fff}
+.co-lab{font-weight:800;font-size:.8rem;color:#5b6b62;min-width:4.6rem}
+.co-box .co-row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.35rem 0;border-bottom:1px dashed #e3e9e5}.co-box .co-row:last-child{border:0}
+.co-lv h2{margin:0 0 .5rem;font-size:1.15rem}.co-t td{vertical-align:top}.co-miss td{background:#fff8f6}
+.co-act{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}.co-com{width:100%}.co-com textarea{width:100%;margin:.3rem 0}
+.co-chip{display:inline-block;background:#fdecea;color:#7a1d14;border-radius:8px;padding:.15rem .5rem;margin:.1rem;font-size:.85rem;font-weight:700}
+</style>
+{% endblock %}

@@ -1,0 +1,30 @@
+{# 3.0 Dec: 🔑 my own AI key #}
+{% set ak = my_ai_key() %}{% if ak %}
+<form class="card" method="post" action="{{ url_for('my_ai_key') }}" id="aikey">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>🔑 My own AI key</h2>
+  {% if ak.has %}
+    <p style="margin-top:0">{% if ak.ok_at %}✔ <b>Your {{ ak.name }} key works</b> (model {{ ak.model }}, tested {{ ak.ok_at[:16] }}). The AI uses it first, on this PC and on your phone.{% else %}⚠ <b>Your {{ ak.name }} key is saved but did not work:</b> {{ ak.error }}{% endif %}
+    <br><small class="muted">Saved key: {{ ak.masked }} (only you can use it; nobody sees it)</small></p>
+  {% else %}
+    <p style="margin-top:0">With your own key, the AI (questions, marking guides, lecture notes, the phone app) uses <b>your own free daily limit</b>, so it never runs out because of other people.{% if ak.backup %} Without one, the department's key is used.{% else %} <b>The department key is not shared, so you need your own key to use the AI.</b>{% endif %}</p>
+  {% endif %}
+  <div class="form-grid">
+    <div class="field"><label>Service</label><select name="provider">{% for p, n in ak.providers.items() %}<option value="{{ p }}" {{ 'selected' if p == ak.provider }}>{{ n }}{{ ' (free)' if p == 'gemini' }}</option>{% endfor %}</select></div>
+    <div class="field" style="flex:2"><label>{{ 'New key (leave empty to keep yours)' if ak.has else 'Paste your key' }}</label><input name="key" autocomplete="off" placeholder="AIza..."></div>
+  </div>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap">
+    <button class="btn green" name="act" value="test">✔ Save and test</button>
+    {% if ak.has %}<button class="btn ghost" name="act" value="remove" onclick="return confirm('Remove your own AI key?')">Remove my key</button>{% endif %}
+  </div>
+  <details class="small" style="margin-top:.6rem"><summary><b>How to get a free Google Gemini key (2 minutes)</b></summary>
+    <ol style="padding-left:1.2rem;margin:.4rem 0 0">
+      <li>On your phone or PC, open <b>aistudio.google.com</b> and sign in with your Gmail.</li>
+      <li>Press <b>Get API key</b>, then <b>Create API key</b> (accept the terms if asked).</li>
+      <li>Press <b>Copy</b> beside the key (it starts with AIza).</li>
+      <li>Come back here, paste it above and press <b>Save and test</b>.</li>
+    </ol>
+    <p class="muted" style="margin:.4rem 0 0">The free key has a daily limit that is enough for one lecturer. Keep it private, like a password.</p>
+  </details>
+</form>
+{% endif %}

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">🗓</span><div><h1>Time Table</h1>
+    <p>{{ sem }} Semester · {{ session }} Session · {{ short|join(', ') }} · {{ days[0][:3] }}–{{ days[-1][:3] }} ·
+      {% if meta.status == 'PUBLISHED' %}<span class="pill APPROVED">Published{% if meta.published_at %} {{ meta.published_at|nicedate }}{% endif %}</span>
+      {% else %}<span class="pill DRAFT">Draft{{ ' — only HOD / Admin / Examiner can see it' if editor else ' — not published yet' }}</span>{% endif %}</p></div></div>
+  <form class="al-pick" method="get">
+    <select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==session }}>{{ x }}</option>{% endfor %}</select>
+    <div class="seg"><label><input type="radio" name="semester" value="First" {{ 'checked' if sem=='First' }} onchange="this.form.submit()"><span>First</span></label>
+      <label><input type="radio" name="semester" value="Second" {{ 'checked' if sem=='Second' }} onchange="this.form.submit()"><span>Second</span></label></div>
+  </form>
+</div>
+
+{% if editor %}{% set rc = reuse_ctx('tt', session, sem) %}{% include '_reuse_box.html' %}{% endif %}
+{% if editor %}
+<div class="al-tools">
+  <form method="post" action="{{ url_for('timetable_generate', session=session, semester=sem) }}" class="row" style="gap:.4rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="pbtn" style="--c:#0f766e" title="Fills only the free periods; general and locked slots stay">⚡ Generate — fill free periods</button>
+    <button class="pbtn ghost" style="--c:#0f766e" name="mode" value="fresh" onclick="return confirm('Re-arrange all department periods that are not locked? General courses and locked slots stay.')">↻ Re-arrange</button>
+  </form>
+  <form method="post" action="{{ url_for('timetable_meta', session=session, semester=sem) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if meta.status == 'PUBLISHED' %}<button class="pbtn ghost" style="--c:#b45309" name="action" value="unpublish">↩ Unpublish</button>
+    {% else %}<button class="pbtn" style="--c:#1B6B3A" name="action" value="publish" {{ 'disabled' if not grid }} onclick="return confirm('Publish the time table to every lecturer?')">✅ Publish to lecturers</button>{% endif %}</form>
+  <a class="al-link" href="{{ url_for('tt_venues') }}">🏫 Venues <b>{{ venues|selectattr('active')|list|length }}</b></a>
+  <a class="al-link" href="{{ url_for('allocation', session=session, semester=sem) }}">📋 Allocation <b>{{ alloc_n }}</b></a>
+  <details class="al-drop"><summary>⚙ Settings</summary>
+    <form method="post" action="{{ url_for('timetable_meta', session=session, semester=sem) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label>Classes on this time table (one per line)</label><textarea name="classes" rows="4">{{ classes|join('\n') }}</textarea></div>
+      <div class="field"><label>HOD's name (sign-off)</label><input name="hod_name" value="{{ meta.hod_name }}"></div>
+      <button class="pbtn" style="--c:#1B6B3A" name="action" value="settings">Save</button>
+      <button class="pbtn ghost" style="--c:#b42318" name="action" value="clear" onclick="return confirm('Remove all department periods? General courses stay.')">Clear department periods</button></form></details>
+  <details class="al-drop tt-week"><summary>🕘 Days &amp; periods</summary>
+    <form method="post" action="{{ url_for('timetable_meta', session=session, semester=sem) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label>Lecture days</label><div class="tt-days">{% for d in all_days %}<label><input type="checkbox" name="day_{{ d }}" {{ 'checked' if d in days }}><span>{{ d[:3] }}</span></label>{% endfor %}</div></div>
+      <div class="field"><label>Periods (start – end) · leave a row empty to remove it</label>
+        {% for i in range(periods|length + 2) %}{% set pr = periods[i].split(' – ') if i < periods|length else ['',''] %}
+        <div class="tt-prow"><span class="muted">{{ i + 1 }}.</span><input name="ps_{{ i }}" value="{{ pr[0] }}" placeholder="2:00"><b>–</b><input name="pe_{{ i }}" value="{{ pr[1] if pr|length > 1 }}" placeholder="4:00"></div>{% endfor %}</div>
+      <p class="muted" style="font-size:.82rem;margin:.2rem 0 .5rem">Slots already placed move with their day / period. A removed day or period takes its slots off. Length of a period sets CH ÷ hours.</p>
+      <button class="pbtn" style="--c:#0f766e" name="action" value="grid" onclick="return confirm('Save the days and periods of this semester\'s time table?')">Save week</button></form></details>
+  <span class="spacer"></span>
+  {% if grid %}<span class="al-exp">Print / download:
+    <a class="fbtn pdf" href="{{ url_for('timetable_export', fmt='pdf', session=session, semester=sem) }}">PDF</a>
+    <a class="fbtn word" href="{{ url_for('timetable_export', fmt='docx', session=session, semester=sem) }}">Word</a>
+    <a class="fbtn xls" href="{{ url_for('timetable_export', fmt='xlsx', session=session, semester=sem) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='timetable', session=session, semester=sem) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span>{% endif %}
+</div>
+{% if clash %}<div class="flash warn">⚠ <b>{{ clash|length }} clash(es):</b>
+  {% for d, p, k, w, cls in clash %}{{ days[d] }} {{ short[p] }} — {{ k|lower }} <b>{{ w }}</b> in {{ cls|join(' & ') }}{{ '; ' if not loop.last }}{% endfor %}</div>{% endif %}
+{% elif visible and grid %}
+<div class="al-tools"><span class="spacer"></span><span class="al-exp">Print / download:
+  <a class="fbtn pdf" href="{{ url_for('timetable_export', fmt='pdf', session=session, semester=sem) }}">PDF</a>
+  <a class="fbtn word" href="{{ url_for('timetable_export', fmt='docx', session=session, semester=sem) }}">Word</a>
+  <a class="fbtn xls" href="{{ url_for('timetable_export', fmt='xlsx', session=session, semester=sem) }}">Excel</a>{% if wa_lead() %}
+    <a class="fbtn wa" href="{{ url_for('wa_send', k='timetable', session=session, semester=sem) }}" title="Send to WhatsApp">📲 WhatsApp</a>{% endif %}</span></div>
+{% endif %}
+
+<nav class="tabs">
+  {% if editor %}<a href="?session={{ session }}&semester={{ sem }}&view=general" class="{{ 'on' if view=='general' }}">① General courses (GNS…)</a>{% endif %}
+  <a href="?session={{ session }}&semester={{ sem }}&view=master" class="{{ 'on' if view=='master' }}">{{ '② ' if editor }}Master</a>
+  {% for cl in classes %}<a href="?session={{ session }}&semester={{ sem }}&view=class:{{ cl }}" class="{{ 'on' if view=='class:' ~ cl }}">{{ cl }}</a>{% endfor %}
+  <a href="?session={{ session }}&semester={{ sem }}&view=mine" class="{{ 'on' if view=='mine' }}">⭐ My time table</a>
+</nav>
+<div class="tab-body">
+{% if not visible %}
+  <div class="al-empty">🕒 The {{ sem }} semester {{ session }} time table has not been published yet.</div>
+
+{% elif view == 'general' and editor %}
+  <div class="box-blue" style="margin-bottom:1rem"><b>Step 1 — General courses first.</b> The school gives the general timetable (GNS and other school-wide courses).
+    Enter those periods here; they are <b>locked</b>, and <b>Generate</b> fills only the periods that are left.</div>
+  <form method="post" action="{{ url_for('timetable_general', session=session, semester=sem) }}" class="cmd cmd-tools" style="margin-bottom:1rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <header><span class="cmd-ic">🏛</span><div><h3>Add a general course period</h3><p>e.g. GNS 202 — Use of English II — ND 2 Civil — Monday 8–10 — LT2</p></div></header>
+    <div class="form-grid">
+      <div class="field"><label>Course code *</label><input name="code" placeholder="GNS 202" required></div>
+      <div class="field"><label>Course title</label><input name="title" placeholder="Use of English II"></div>
+      <div class="field"><label>Venue</label><input name="venue" list="venl" placeholder="e.g. LT2"></div>
+      <div class="field"><label>Day *</label><select name="day">{% for d in days %}<option value="{{ loop.index0 }}">{{ d }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Period *</label><select name="period">{% for p in periods %}<option value="{{ loop.index0 }}">{{ p }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row" style="gap:.4rem 1rem"><b>Classes *</b>{% for cl in classes %}<label class="check" style="margin:0"><input type="checkbox" name="classes" value="{{ cl }}"> {{ cl }}</label>{% endfor %}</div>
+    <button class="pbtn" style="--c:#0f766e;margin-top:.6rem">＋ Fix this period</button>
+  </form>
+  {% set gens = grid.items()|selectattr('1.kind','equalto','general')|list %}
+  <div class="al-block"><div class="al-bar"><b>GENERAL COURSE PERIODS ({{ gens|length }})</b><span>change or remove them in each class tab</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Day</th><th>Period</th><th>Class</th><th>Code</th><th>Title</th><th>Venue</th></tr></thead><tbody>
+    {% for k, s in gens|sort(attribute='0') %}<tr><td>{{ days[k[0]] }}</td><td>{{ short[k[1]] }}</td><td>{{ k[2] }}</td><td><b>{{ s.code }}</b></td><td>{{ s.title }}</td><td>{{ s.venue or '—' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted c">No general course periods yet.</td></tr>{% endfor %}
+    </tbody></table></div></div>
+
+{% elif view == 'mine' %}
+  {% if not my_names %}<div class="al-empty">Your name is not linked to your account in the lecturers list yet — tell the HOD.</div>
+  {% elif not mine %}<div class="al-empty">You have no lecture periods on this time table.</div>
+  {% else %}
+  <div class="table-wrap"><table class="tt-grid"><thead><tr><th>Day</th>{% for p in periods %}<th>{{ p }}</th>{% endfor %}</tr></thead><tbody>
+  {% for d in days %}{% set di = loop.index0 %}<tr><th class="tt-day">{{ d }}</th>
+    {% for p in periods %}{% set pi = loop.index0 %}<td>{% for k, s in mine if k[0]==di and k[1]==pi %}<div class="tt-c mine"><b>{{ s.code }}</b><span>{{ k[2] }}</span><small>{{ s.venue or 'venue ……' }}</small></div>{% endfor %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted">{{ mine|length }} period(s) a week = {{ '%g'|format(mine|length * hrs) }} contact hours.</p>
+  {% endif %}
+
+{% elif view.startswith('class:') %}
+  {% set cl = view[6:] %}
+  {% set cls_courses = courses|selectattr('cls','equalto',cl)|list %}
+  {% if editor %}
+  <form method="post" action="{{ url_for('timetable_save', session=session, semester=sem) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cls" value="{{ cl }}">
+    <div class="table-wrap"><table class="tt-grid edit"><thead><tr><th>{{ cl }}</th>{% for p in periods %}<th>{{ p }}</th>{% endfor %}</tr></thead><tbody>
+    {% for d in days %}{% set di = loop.index0 %}<tr><th class="tt-day">{{ d }}</th>
+      {% for p in periods %}{% set pi = loop.index0 %}{% set s = grid.get((di, pi, cl)) %}{% set k = di ~ '_' ~ pi %}
+      <td class="{{ 'gen' if s and s.kind=='general' }} {{ 'clash' if (di, pi, cl) in clash_cells }}">
+        <select name="c_{{ k }}" class="tt-sel">
+          <option value="">— free —</option>
+          {% for c in cls_courses %}{% set nd = need.get((cl, c.code)) %}<option value="{{ c.code }}" {{ 'selected' if s and s.kind!='general' and s.code==c.code }}>{{ c.code }} ({{ nd[1] }}/{{ nd[0] }})</option>{% endfor %}
+          {% if s and s.kind!='general' and s.code not in cls_courses|map(attribute='code') %}<option value="{{ s.code }}" selected>{{ s.code }}</option>{% endif %}
+          <option value="GEN" {{ 'selected' if s and s.kind=='general' }}>🏛 General course…</option>
+        </select>
+        <div class="tt-gen"><input name="g_{{ k }}" value="{{ s.code if s and s.kind=='general' }}" placeholder="GNS 202"><input name="gt_{{ k }}" value="{{ s.title if s and s.kind=='general' }}" placeholder="title"></div>
+        <input name="v_{{ k }}" value="{{ s.venue if s }}" list="venl" placeholder="venue" class="tt-ven">
+        {% if s and s.kind!='general' %}<small class="tt-lec">{{ s.lecturers|shortnames }}</small>{% endif %}
+        <label class="tt-lock" title="Keep this slot when re-arranging"><input type="checkbox" name="l_{{ k }}" {{ 'checked' if s and s.locked }}> 🔒</label>
+      </td>{% endfor %}</tr>{% endfor %}
+    </tbody></table></div>
+    <div class="al-save"><button class="btn green">💾 Save {{ cl }}</button><span class="muted">The numbers show periods placed / needed per week (CH ÷ {{ '%g'|format(hrs) }}). 🔒 keeps a slot when re-arranging; general courses are always kept.</span></div>
+  </form>
+  {% else %}
+  <div class="table-wrap"><table class="tt-grid"><thead><tr><th>{{ cl }}</th>{% for p in periods %}<th>{{ p }}</th>{% endfor %}</tr></thead><tbody>
+  {% for d in days %}{% set di = loop.index0 %}<tr><th class="tt-day">{{ d }}</th>
+    {% for p in periods %}{% set s = grid.get((di, loop.index0, cl)) %}<td>{% if s %}<div class="tt-c {{ 'gen' if s.kind=='general' }}"><b>{{ s.code }}</b><span>{{ s.title }}</span><small>{{ s.venue or 'venue ……' }}</small><small>{{ 'General course' if s.kind=='general' else s.lecturers|join(', ') }}</small></div>{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+  <div class="al-block" style="margin-top:1rem"><div class="al-bar"><b>COURSES OF {{ cl|upper }}</b><span>from the Course Allocation</span></div>
+    <div class="table-wrap"><table class="al-t"><thead><tr><th>Code</th><th>Title</th><th class="c">CH</th><th class="c">Periods placed / needed</th><th>Lecturer(s)</th></tr></thead><tbody>
+    {% for c in cls_courses|sort(attribute='code') %}{% set nd = need.get((cl, c.code)) %}<tr><td><b>{{ c.code }}</b></td><td>{{ c.title }}</td><td class="c">{{ c.ch if c.ch is not none else '—' }}</td>
+      <td class="c"><span class="pill {{ 'APPROVED' if nd[1] >= nd[0] else 'RETURNED' }}">{{ nd[1] }} / {{ nd[0] }}</span></td><td>{{ c.lecturers|join(', ') }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted c">No courses for this class in the Course Allocation.</td></tr>{% endfor %}</tbody></table></div></div>
+
+{% else %}
+  {% if not grid %}<div class="al-empty">{% if editor %}Nothing yet. <b>① Enter the general courses</b> (GNS…) the school gave you, then press <b>⚡ Generate</b>.{% else %}Nothing yet.{% endif %}</div>{% else %}
+  <div class="table-wrap"><table class="tt-grid master"><thead><tr><th>Day</th><th>Period</th>{% for cl in classes %}<th>{{ cl }}</th>{% endfor %}</tr></thead><tbody>
+  {% for d in days %}{% set di = loop.index0 %}{% for p in short %}{% set pi = loop.index0 %}<tr class="{{ 'dayend' if loop.last }}">
+    {% if pi == 0 %}<th class="tt-day" rowspan="{{ short|length }}">{{ d }}</th>{% endif %}<td class="tt-p">{{ p }}</td>
+    {% for cl in classes %}{% set s = grid.get((di, pi, cl)) %}<td class="{{ 'clash' if (di, pi, cl) in clash_cells }}">{% if s %}<div class="tt-c {{ 'gen' if s.kind=='general' }}"><b>{{ s.code }}</b><small>{{ s.venue or '……' }} · {{ 'General' if s.kind=='general' else s.lecturers|shortnames }}</small></div>{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}{% endfor %}
+  </tbody></table></div>{% endif %}
+{% endif %}
+</div>
+<datalist id="venl">{% for v in venues if v.active %}<option value="{{ v.name }}">{{ v.capacity or '' }}</option>{% endfor %}</datalist>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('.tt-sel').forEach(function(s){ function f(){ s.closest('td').classList.toggle('is-gen', s.value==='GEN'); } s.addEventListener('change',f); f(); });
+</script>{% endblock %}

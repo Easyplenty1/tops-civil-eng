@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head no-print"><h1>📊 Semester test <small class="muted">· {{ head }}</small></h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('live_hub') }}">← Live class</a></div>
+<form method="get" class="card no-print">
+  {% for k, v in c.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <b>Tests to count</b> <small class="muted">— the average = the total ÷ the number of tests ticked; a missed test counts as 0</small>
+  <div class="row" style="gap:1rem;flex-wrap:wrap;margin:.5rem 0">
+    {% for t in tests %}<label class="chk"><input type="checkbox" name="t" value="{{ t.id }}" {{ 'checked' if t in use }}> {{ t.name }} <small class="muted">{{ (t.started_at or '')[:10] }}</small></label>{% endfor %}
+    {% if not tests %}<span class="muted">No test held for this course yet.</span>{% endif %}
+  </div>
+  <label>Each test out of <input type="number" name="out_of" value="{{ '%g'|format(out_of) }}" min="1" max="100" step="0.5" style="width:5rem"></label>
+  <button class="btn small">Show</button>
+</form>
+<div class="row no-print" style="gap:.4rem;margin-bottom:.6rem">
+  {% set q = dict(c, out_of=out_of) %}
+  <a class="btn small" href="{{ url_for('live_test_summary', fmt='xlsx', t=use|map(attribute='id')|list, **q) }}">Excel</a>
+  <a class="btn small ghost" href="{{ url_for('live_test_summary', fmt='pdf', t=use|map(attribute='id')|list, **q) }}">PDF</a>
+  <button class="btn small ghost" onclick="window.print()">🖨 Print</button>
+</div>
+<div class="card"><div class="table-wrap"><table class="al-t"><thead><tr><th>S/N</th><th>Matric No</th><th>Name</th>
+  {% for t in use %}<th class="c">{{ t.name }}<br><small class="muted">/{{ '%g'|format(out_of) }}</small></th>{% endfor %}<th class="c">Average<br><small>/{{ '%g'|format(out_of) }}</small></th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td>
+    {% for v in r.each %}<td class="c">{% if v is none %}<span class="muted">0 <small>absent</small></span>{% else %}{{ '%g'|format(v) }}{% endif %}</td>{% endfor %}
+    <td class="c"><b>{{ '%g'|format(r.avg) }}</b></td></tr>{% endfor %}
+  {% if not rows %}<tr><td colspan="9" class="muted">No student yet.</td></tr>{% endif %}
+</tbody></table></div></div>
+<form class="card no-draft no-print" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for k, v in c.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% for t in use %}<input type="hidden" name="t" value="{{ t.id }}">{% endfor %}
+  <h2 style="margin-top:0">➜ Put the average in my result sheet (TEST column)</h2>
+  {% if sheets %}<div class="row" style="gap:.5rem;flex-wrap:wrap"><select name="sheet_id" class="csel">{% for s in sheets %}<option value="{{ s.id }}">{{ s.course_code }} · {{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.semester }} {{ s.session }} (TEST /{{ '%g'|format(s.max_test) }})</option>{% endfor %}</select>
+    <button class="btn gold" onclick="return confirm('Put each student\'s average of the ticked tests into the TEST column?')">Put the average in</button></div>
+    <p class="muted" style="font-size:.8rem">Only when you press it. The average is worked out on the sheet's TEST mark; you can still change any score on the sheet before you send it.</p>
+  {% else %}<p class="muted" style="margin:0">No result sheet of {{ c.code }} that is not sent yet.</p>{% endif %}
+</form>
+{% endblock %}

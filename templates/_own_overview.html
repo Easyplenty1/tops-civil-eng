@@ -1,0 +1,7 @@
+{# 3.0 Nov: who has the email backup of his own work on #}
+{% set ov = own_backup_overview() %}
+{% if ov %}<details class="card" id="ownoverview"><summary><b>📧 Staff who email their own backup to themselves</b> ({{ ov|selectattr('on')|list|length }} of {{ ov|length }} on)</summary>
+<div class="table-wrap"><table class="al-t" style="margin-top:.5rem"><thead><tr><th>Name</th><th>Role</th><th>Email backup</th><th>To</th><th>Last sent</th></tr></thead><tbody>
+{% for r in ov %}<tr><td>{{ r.name }}</td><td class="small">{{ r.role|title }}</td><td>{{ '✔ On' if r.on else 'Off' }}</td><td class="small">{{ r.to or '(no email)' }}</td><td class="small">{{ r.last or '' }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">Each one turns it on in his own Backup & Restore page. It needs 📧 Email set up and internet on the host PC.</p></details>{% endif %}

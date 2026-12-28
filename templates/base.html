@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ app_name }}{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=asset_v) }}">
+{% if has_logo %}<link rel="icon" href="{{ url_for('logo', v=logo_v()) }}">{% endif %}
+{% block head %}{% endblock %}
+</head>
+<body>
+{% import 'macros.html' as m with context %}
+
+{% block page %}
+<header class="topbar">
+  {% if me %}<button class="menu-btn" type="button" onclick="document.body.classList.toggle('nav-open')">☰</button>{% endif %}
+  <a class="brand" href="{{ url_for('dashboard') if me else url_for('login') }}">
+    {{ m.crest() }}
+    <div><b>Result Web</b><span>{{ inst }}</span></div>
+  </a>
+  <div class="spacer"></div>
+  {% if me %}
+    {% if dept_places|length > 1 %}<form class="dept-switch" method="post" action="{{ url_for('dept_switch') }}" title="Department">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <select name="to" onchange="this.form.submit()" aria-label="Department">{% for p in dept_places %}<option value="{{ p.key }}" {{ 'selected' if p.on }}>🏛 {{ p.short }}{{ '' if p.home else ' (service)' if not me.role == 'admin' else '' }}</option>{% endfor %}</select>
+    </form>{% elif dept_many %}<span class="dept-tag" title="Department">🏛 {{ dept_short }}</span>{% endif %}
+    {% if in_apk %}<a href="https://appassets.androidplatform.net/assets/m/index.html" title="Back to the phone app (works offline)" style="margin-right:.35rem;background:#f5b800;border-radius:8px;padding:.15rem .4rem;text-decoration:none;font-size:1.05rem">📱</a>{% endif %}
+    <div class="who"><b>{{ me.full_name }}</b>{{ ROLES[me.role] }}{% if is_guest %} · service course{% endif %}</div>
+{% if not personal %}    {% if feat('notes') %}{% set b = bell() %}<a class="chat-ind bell {{ 'has' if b.n }}" href="{{ url_for('notes_page') }}" title="{{ (b.n ~ ' new notification(s)') if b.n else 'Notifications' }}">🔔{% if b.n %}<span>{{ b.n }}</span>{% endif %}</a>{% endif %}{% endif %}
+{% if not personal %}    <a class="chat-ind {{ 'has' if unread_comments }}" href="{{ url_for('comments_page') }}" title="{{ (unread_comments ~ ' new message(s)') if unread_comments else 'Comments — no new messages' }}">💬{% if unread_comments %}<span>{{ unread_comments }}</span>{% endif %}</a>{% endif %}
+    <a class="logout-btn" href="{{ url_for('logout') }}" title="Log out" onclick="if(window.__autosaveFlush){var h=this.href;window.__dirty=false;window.__autosaveFlush().then(function(){location=h},function(){location=h});return false;}"><img src="{{ url_for('static', filename='logout.svg') }}" alt="Logout"></a>
+  {% else %}
+    <a class="btn small" href="{{ url_for('login') }}">Sign in</a>
+  {% endif %}
+</header>
+{% if me %}{% with ads = ads_for('staff'), closable = True %}{% include "_ad_ticker.html" %}{% endwith %}{% endif %}
+<div class="shell">
+  {% if me %}
+  <nav class="side" onclick="if(event.target.closest('a'))document.body.classList.remove('nav-open')">
+    {% set ep = request.endpoint %}
+    <div class="sec">Results</div>
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}"><span class="ic">⌂</span>Dashboard</a>
+{% if not personal %}    <a href="{{ url_for('phone_page') }}" class="{{ 'on' if ep and ep.startswith('phone_') }}"><span class="ic">📱</span>Phone app</a>{% endif %}
+    <a href="{{ url_for('sheet_new') }}" class="{{ 'on' if ep=='sheet_new' }}"><span class="ic">+</span>New result sheet</a>
+    <a href="{{ url_for('saved_work') }}" class="{{ 'on' if ep=='saved_work' }}"><span class="ic">📂</span>Load Saved Work{% if new_approvals %}<span class="count ok" title="newly approved">✓ {{ new_approvals }}</span>{% endif %}</a>
+    {% if is_reviewer %}
+{% if not personal %}    <a href="{{ url_for('collation') }}" class="{{ 'on' if ep in ('collation', 'inbox') }}"><span class="ic">📥</span>Results collation</a>{% endif %}
+{% if not personal %}    <a href="{{ url_for('exam_collation') }}" class="{{ 'on' if ep == 'exam_collation' }}"><span class="ic">📝</span>Exam collation</a>{% endif %}
+    <a href="{{ url_for('prac_page') }}" class="{{ 'on' if ep and ep.startswith('prac_') }}"><span class="ic">🧪</span>Practical coverage</a>
+    {% if feat('charts') %}<a href="{{ url_for('charts_page') }}" class="{{ 'on' if ep=='charts_page' }}"><span class="ic">📈</span>Charts</a>{% endif %}
+    {% endif %}
+{% if not personal %}    {% if feat('materials') or feat('assign') %}<a href="{{ url_for('class_hub') }}" class="{{ 'on' if ep and (ep == 'class_hub' or ep.startswith('asg_') or ep.startswith('mat_')) }}"><span class="ic">📚</span>Materials &amp; assignments</a>{% endif %}{% endif %}
+{% if not personal %}    <a href="{{ url_for('my_classes') }}" class="{{ 'on' if ep and ep.startswith('my_class') }}"><span class="ic">👥</span>My classes</a>{% endif %}
+{% if not personal %}    {% if feat('live') %}<a href="{{ url_for('live_hub') }}" class="{{ 'on' if ep and ep.startswith('live_') }}"><span class="ic">📍</span>Live class</a>{% endif %}{% endif %}
+    {% if ai_allowed() %}<a href="{{ url_for('draw_home') }}" class="{{ 'on' if ep in ('draw_home','draw_view') }}"><span class="ic">🤖</span>AI in class</a>{% endif %}
+    {% if ai_allowed() %}<a href="{{ url_for('notes_home') }}" class="{{ 'on' if ep in ('notes_home','note_view') }}"><span class="ic">📘</span>Lecture notes (AI)</a>{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('cur_plans') }}" class="{{ 'on' if ep in ('cur_plans','cur_plan') }}"><span class="ic">🗓</span>Course curriculum</a>{% endif %}
+{% if not personal %}    {% if feat('complaints') %}{% set oc = open_complaints() %}<a href="{{ url_for('complaint_list') }}" class="{{ 'on' if ep and ep.startswith('complaint') }}"><span class="ic">⚑</span>Student complaints{% if oc %}<span class="count">{{ oc }}</span>{% endif %}</a>{% endif %}{% endif %}
+{% if not personal %}    <a href="{{ url_for('comments_page') }}" class="{{ 'on' if ep=='comments_page' }}"><span class="ic">💬</span>Comments{% if unread_comments %}<span class="count chat">{{ unread_comments }}</span>{% endif %}</a>{% endif %}
+    {% if wa_lead() %}<a href="{{ url_for('wa_hub') }}" class="{{ 'on' if ep and (ep.startswith('wa_') or ep.startswith('req_')) }}"><span class="ic">📲</span>WhatsApp</a>{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('allocation') }}" class="{{ 'on' if ep in ('allocation','curriculum','staff_page') }}"><span class="ic">📋</span>Course Allocation</a>{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('timetable') }}" class="{{ 'on' if ep in ('timetable','tt_venues') }}"><span class="ic">🗓</span>Time Table</a>{% endif %}
+    <a href="{{ url_for('exams') }}" class="{{ 'on' if ep in ('exams','exam_edit','cbt_list','cbt_edit','cbt_reuse','exam_files','exam_file_preview') }}"><span class="ic">🖊</span>Exam Questions</a>
+{% if not personal %}    {% if not is_guest %}<a href="{{ url_for('projects') }}" class="{{ 'on' if ep=='projects' }}"><span class="ic">🎓</span>Project Supervision</a>{% endif %}{% endif %}
+{% if not personal %}    {% if sees_topics() %}<a href="{{ url_for('topics_page') }}" class="{{ 'on' if ep=='topics_page' }}"><span class="ic">📝</span>Project Topics</a>{% endif %}{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('student_register') }}" class="{{ 'on' if ep=='student_register' }}"><span class="ic">👥</span>Student Register</a>{% endif %}
+{% if not personal %}    {% if is_reviewer %}<a href="{{ url_for('students_page') }}" class="{{ 'on' if ep=='students_page' }}"><span class="ic">🎓</span>Students{% set sc = student_changes_count() %}{% if sc %}<span class="count">{{ sc }}</span>{% endif %}</a>{% endif %}{% endif %}
+    {% if may_use('bs') %}<a href="{{ url_for('broadsheet') }}" class="{{ 'on' if ep=='broadsheet' }}"><span class="ic">▦</span>Broadsheet &amp; GPA</a>{% endif %}
+    {% if may_use('detail') %}<a href="{{ url_for('detail_sheet') }}" class="{{ 'on' if ep=='detail_sheet' }}"><span class="ic">📜</span>Detail Result Sheet</a>{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('reports') }}" class="{{ 'on' if ep=='reports' }}"><span class="ic">📚</span>Reports</a>{% endif %}
+    {% if is_reviewer %}<a href="{{ url_for('accreditation') }}" class="{{ 'on' if ep in ('accreditation','semres_page') }}"><span class="ic">%</span>Success Failure Rate</a>{% endif %}
+{% if not personal %}    {% if not is_guest %}<a href="{{ url_for('check') }}" class="{{ 'on' if ep=='check' }}"><span class="ic">?</span>Student result check</a>{% endif %}{% endif %}
+    <div class="sec">Me</div>
+    <a href="{{ url_for('account') }}" class="{{ 'on' if ep=='account' }}"><span class="ic">◉</span>My account</a>
+    {% if gdrive_on() or is_online() %}<a href="{{ url_for('drive_page') }}" class="{{ 'on' if ep=='drive_page' }}"><span class="ic">☁</span>My Google Drive</a>{% endif %}
+    {% if not is_guest %}<a href="{{ url_for('backups_page') }}" class="{{ 'on' if ep in ('backups_page',) }}"><span class="ic">💾</span>Backup &amp; Restore</a>{% endif %}
+    {% if me.role in ('admin','hod') %}
+    <div class="sec">Management</div>
+{% if not personal %}    <a href="{{ url_for('users') }}" class="{{ 'on' if ep=='users' }}"><span class="ic">☺</span>Staff accounts{% if pending_accounts %}<span class="count" title="waiting for approval">{{ pending_accounts }}</span>{% endif %}</a>{% endif %}
+    <a href="{{ url_for('settings_page') }}" class="{{ 'on' if ep=='settings_page' }}"><span class="ic">⚙</span>Settings &amp; network</a>
+    <a href="{{ url_for('audit') }}" class="{{ 'on' if ep=='audit' }}"><span class="ic">≡</span>Activity log</a>
+    {% if me.role == 'admin' %}<a href="{{ url_for('ai_setup') }}" class="{{ 'on' if ep=='ai_setup' }}"><span class="ic">✨</span>AI for questions</a>{% endif %}
+{% if not personal %}    {% if me.role in ('admin', 'hod', 'examiner') %}<a href="{{ url_for('ai_keys') }}" class="{{ 'on' if ep=='ai_keys' }}"><span class="ic">🔑</span>AI keys of the staff</a>{% endif %}{% endif %}
+    {% if me.role == 'admin' %}<a href="{{ url_for('mail_setup') }}" class="{{ 'on' if ep=='mail_setup' }}"><span class="ic">📧</span>Email</a>{% endif %}
+{% if not personal %}    {% if me.role == 'admin' %}<a href="{{ url_for('network_page') }}" class="{{ 'on' if ep=='network_page' }}"><span class="ic">🌐</span>Network &amp; start-up</a>{% endif %}{% endif %}
+{% if not personal %}    {% if me.role == 'admin' %}<a href="{{ url_for('departments') }}" class="{{ 'on' if ep=='departments' }}"><span class="ic">🏛</span>Departments</a>{% endif %}{% endif %}
+{% if not personal %}    {% if me.role == 'admin' %}<a href="{{ url_for('features_page') }}" class="{{ 'on' if ep=='features_page' }}"><span class="ic">🎚</span>Features (on / off)</a>{% endif %}{% endif %}
+{% if not personal %}    {% if me.role == 'admin' %}<a href="{{ url_for('pk_setup') }}" class="{{ 'on' if ep=='pk_setup' }}"><span class="ic">👆</span>Fingerprint &amp; face</a>{% endif %}{% endif %}
+{% if not personal %}    {% if me.role == 'admin' %}<a href="{{ url_for('adverts_page') }}" class="{{ 'on' if ep=='adverts_page' }}"><span class="ic">📢</span>Adverts</a>{% endif %}{% endif %}
+    {% endif %}
+    <div class="sec" style="margin-top:2rem">v{{ version }}</div>
+    <div class="powered no-print">Powered by<b>Engr. Isiaka Adigun.H</b><span>Easyplenty</span>{% if ad_menu() %}<a class="ad-menu" href="https://wa.me/{{ ad_wa() }}" target="_blank" rel="noopener">{{ ad_menu() }}</a>{% endif %}</div>
+  </nav>
+  {% endif %}
+  <main class="main">
+    {{ m.flashes() }}
+    {% if not personal %}{% include '_pk_prompt.html' %}{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+{% if me %}<script>
+/* v3.9.6: every Session box knows every session, and the HOD / Examiner / Admin can create a new one anywhere */
+(function(){
+  var ALL={{ all_sessions|tojson }}, NEXT={{ next_session|tojson }}, CAN={{ 'true' if can_add_session else 'false' }},
+      CSRF={{ csrf|tojson }}, URL={{ url_for('sessions_add')|tojson }}, RX=/^\d{4}\/\d{4}$/;
+  var boxes=document.querySelectorAll('select[name=session], input[name=session]:not([type=hidden])');
+  if(!boxes.length) return;
+  var dl=document.createElement('datalist'); dl.id='allsess';
+  ALL.forEach(function(x){ var o=document.createElement('option'); o.value=x; dl.appendChild(o); }); document.body.appendChild(dl);
+  function sortSel(sel){
+    var opts=[].slice.call(sel.options), other=opts.filter(function(o){return !RX.test(o.value||o.text) && o.value!=='__new';}),
+        ss=opts.filter(function(o){return RX.test(o.value||o.text);}), nw=opts.filter(function(o){return o.value==='__new';});
+    ss.sort(function(a,b){ return (b.value||b.text).localeCompare(a.value||a.text); });
+    other.concat(ss, nw).forEach(function(o){ sel.appendChild(o); });
+  }
+  function addOpt(sel, v){
+    var has=[].some.call(sel.options,function(o){return (o.value||o.text)===v;});
+    if(!has){ var o=new Option(v, v); sel.appendChild(o); }
+    sortSel(sel);
+  }
+  boxes.forEach(function(box){
+    if(box.tagName==='INPUT'){
+      if(!box.getAttribute('list')) box.setAttribute('list','allsess');
+      else { var own=document.getElementById(box.getAttribute('list')); if(own){ var have={}; [].forEach.call(own.options,function(o){have[o.value]=1;});
+        ALL.forEach(function(x){ if(!have[x]){ var o=document.createElement('option'); o.value=x; own.appendChild(o);} }); } }
+      return;
+    }
+    var sel=box, keep=sel.value;
+    [].slice.call(sel.options).forEach(function(o){ if(!o.value && !o.text.trim().match(RX) && o.text.trim()==='—' && ALL.length) sel.removeChild(o); });
+    ALL.forEach(function(x){ addOpt(sel, x); });
+    if(keep) sel.value=keep;
+    if(CAN){ sel.appendChild(new Option('＋ New session…', '__new')); }
+    var inline=sel.onchange; sel.onchange=null; var prev=sel.value;
+    sel.addEventListener('change', function(){
+      if(sel.value!=='__new'){ prev=sel.value; if(inline) inline.call(sel); return; }
+      var v=window.prompt('Type the new academic session, e.g. '+NEXT, NEXT);
+      if(!v){ sel.value=prev; return; }
+      var fd=new FormData(); fd.append('csrf', CSRF); fd.append('session', v);
+      fetch(URL, {method:'POST', body:fd, credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(j){
+        if(!j.ok){ window.alert(j.error||'Could not create that session.'); sel.value=prev; return; }
+        document.querySelectorAll('select[name=session]').forEach(function(o){ addOpt(o, j.session); });
+        sel.value=j.session; prev=j.session;
+        var o=document.createElement('option'); o.value=j.session; dl.appendChild(o);
+        if(inline) inline.call(sel);
+      }).catch(function(){ sel.value=prev; });
+    });
+  });
+})();
+</script>{% endif %}
+{% set dctx = draft_ctx() %}{% if dctx %}<script>window.__DRAFTS={{ dctx|tojson }};</script>
+<script src="{{ url_for('static', filename='drafts.js', v=asset_v) }}" defer></script>{% endif %}
+{% if idle_on and idle_secs %}{# v4.9: ⏱ automatic sign-out after no use #}
+<div id="idle-box" hidden><div class="idle-card"><div class="idle-n" id="idle-n">{{ idle_warn }}</div>
+  <b>Signing you out — the app was not used.</b><span>Your typing is kept and put back when you sign in again.</span>
+  <button type="button" class="btn green" id="idle-stay">Stay signed in</button></div></div>
+<style>#idle-box{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:flex;align-items:center;justify-content:center}
+#idle-box[hidden]{display:none}.idle-card{background:#fff;border-radius:16px;padding:1.4rem 1.6rem;max-width:340px;text-align:center;display:flex;flex-direction:column;gap:.5rem;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.idle-n{font-size:3rem;font-weight:800;color:#b91c1c;line-height:1}.idle-card span{font-size:.85rem;color:#64748b}</style>
+<script>
+(function(){
+  var LIM={{ idle_secs|int }}, WARN={{ idle_warn|int }}, KEEP={{ 'true' if idle_keep else 'false' }}, OUT={{ url_for('idle_out')|tojson }};
+  var last=Date.now(), box=document.getElementById('idle-box'), n=document.getElementById('idle-n'), out=false;
+  function act(){ if(out) return; last=Date.now(); box.hidden=true; try{ localStorage.setItem('tops_act', String(last)); }catch(e){} }
+  ['mousemove','mousedown','keydown','scroll','touchstart','wheel','input'].forEach(function(ev){ window.addEventListener(ev, act, {passive:true, capture:true}); });
+  window.addEventListener('storage', function(e){ if(e.key==='tops_act' && e.newValue){ last=Math.max(last, +e.newValue); box.hidden=true; } });
+  document.getElementById('idle-stay').onclick=act;
+  setInterval(function(){
+    if(KEEP || out){ last=Date.now(); return; }          // the code board, live test, Teach: stay signed in while open
+    var left=LIM-Math.floor((Date.now()-last)/1000);
+    if(left<=0){ out=true; document.querySelectorAll('input,textarea').forEach(function(x){ try{ x.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} });
+      setTimeout(function(){ location.href=OUT+'?back='+encodeURIComponent(location.pathname+location.search); }, 150); return; }
+    if(left<=WARN){ box.hidden=false; n.textContent=left; } else box.hidden=true;
+  }, 250);
+})();
+</script>{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

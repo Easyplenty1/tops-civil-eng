@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">✏ Edit Matric / Name</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('saved_work') }}">← Back to Load Saved Work</a></div>
+<p class="muted" style="margin-top:0">Fix a wrong matric number or a misspelt name inside your saved results.</p>
+<form class="card row" method="get">
+  <input type="text" name="term" value="{{ term }}" placeholder="Search matric number or name, e.g. 25HCE014 or ADEBAYO" style="flex:1;min-width:220px" autofocus>
+  <button class="btn green">🔍 Find</button>
+</form>
+{% if term %}
+<form class="card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save"><input type="hidden" name="term" value="{{ term }}">
+  <div class="card-head"><h2 style="margin:0">{{ rows|length }} row(s) found</h2></div>
+  {% if rows %}
+  <div class="table-wrap"><table class="entry">
+    <thead><tr><th>Course</th><th>Matric No</th><th>Student Name</th><th class="c">Total</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set ok = r.status in ('DRAFT','RETURNED') %}
+      <tr class="{{ '' if ok else 'locked' }}">
+        <td><b>{{ r.course_code }}</b> <small class="muted">{{ r.level }} · {{ r.semester }} · {{ r.session }}{% if r.programme %} · {{ r.programme }}{% endif %}</small>
+          {% if not ok %}<br><span class="pill {{ r.status }}">{{ STATUS_LABEL[r.status] }} — locked</span>{% endif %}</td>
+        <td><input class="mat" name="m_{{ r.id }}" value="{{ r.matric }}" {{ 'disabled' if not ok }}></td>
+        <td><input class="nm" name="n_{{ r.id }}" value="{{ r.name }}" {{ 'disabled' if not ok }} style="min-width:16rem"></td>
+        <td class="num">{{ r.total if r.total is not none else '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <label class="check" style="margin-top:.7rem"><input type="checkbox" name="everywhere" checked> When I correct a name, also correct it for the same matric number in all my other saved results</label>
+  <button class="btn green">💾 Save corrections</button>
+  {% else %}<p class="muted" style="margin:0">No student matches "{{ term }}" in your saved results.</p>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

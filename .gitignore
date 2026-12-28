@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+secret.key
+data_folder.txt
+auto_backups/
+handover/

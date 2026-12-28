@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head"><div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">♻</span><div><h1>Questions from past CBT papers</h1>
+  <p>{{ p.code }} · {{ level_text(p.cls) }} · {{ p.semester }} Semester {{ p.session }}</p></div></div>
+  <a class="al-link" href="{{ url_for('cbt_edit', pid=p.id) }}">← Back</a></div>
+<form method="post" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for r in papers %}<input type="hidden" name="src" value="{{ r.id }}">{% endfor %}
+  <p class="muted">Tick the questions to add (they go after the questions you have). <button type="button" class="btn small ghost" onclick="document.querySelectorAll('.cbt-pick').forEach(function(c){c.checked=true})">Tick all</button></p>
+  {% for r in papers %}<div class="card" style="margin-bottom:.8rem"><h3 style="margin-top:0">{{ r.code }} · {{ r.session }} · {{ r.semester }} ({{ r.qs|length }})</h3>
+    {% for q in r.qs %}<label class="cbt-pk"><input type="checkbox" class="cbt-pick" name="pick_{{ r.id }}_{{ loop.index0 }}" value="1"><span><b>{{ loop.index }}.</b> {{ q.q }}<small> — {% for o in q.opts %}({{ 'abcd'[loop.index0] }}) {{ o }}{{ ' ✓' if q.ans == loop.index0 }}{{ '; ' if not loop.last }}{% endfor %}</small></span></label>{% endfor %}
+  </div>{% else %}<div class="al-empty">No paper chosen.</div>{% endfor %}
+  {% if papers %}<button class="pbtn" style="--c:#0f766e">♻ Add the ticked questions</button>{% endif %}
+</form>
+{% endblock %}

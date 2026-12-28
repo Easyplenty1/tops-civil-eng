@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:560px">
+  <h1>Error {{ code }}</h1>
+  <p>{{ message }}</p>
+  <a class="btn green" href="{{ url_for('dashboard') if me else url_for('login') }}">Go back home</a>
+</div>
+{% endblock %}

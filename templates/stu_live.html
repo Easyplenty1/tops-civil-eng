@@ -1,0 +1,61 @@
+{% extends "student_base.html" %}
+{% block title %}Attendance & Tests · Student Portal{% endblock %}
+{% block content %}
+<nav class="tabs"><a href="{{ url_for('student_home') }}">← My dashboard</a><a class="on">📍 Attendance &amp; ✍ Tests</a></nav>
+{% set bd = stu_board() %}
+<div class="card stu-board" id="stu-board" {{ 'hidden' if not bd }} style="margin-top:.8rem">
+  <h2 style="margin-top:0">📺 On the board</h2>
+  <div id="stu-board-items">{% for b in bd %}<div class="sb-item"><b>{{ b.code }}</b> · {{ b.title }} <span class="small muted">{{ b.at }}</span>
+    {% if b.kind == 'note' %}<div class="sb-note">{{ b.body }}</div>{% else %}<a href="{{ url_for('stu_board_img', did=b.id) }}" target="_blank"><img src="{{ url_for('stu_board_img', did=b.id) }}" alt=""></a>{% endif %}</div>{% endfor %}</div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('stu-board'), items = document.getElementById('stu-board-items'), last = '';
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function load() {
+    fetch('/s/board.json', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+      var key = JSON.stringify(j.items || []); if (key === last) return; last = key;
+      box.hidden = !(j.items || []).length;
+      items.innerHTML = (j.items || []).map(function (b) {
+        return '<div class="sb-item"><b>' + esc(b.code || '') + '</b> · ' + esc(b.title) + ' <span class="small muted">' + esc(b.at) + '</span>' +
+          (b.kind === 'note' ? '<div class="sb-note">' + esc(b.body) + '</div>' :
+           '<a href="/s/board/' + b.id + '" target="_blank"><img src="/s/board/' + b.id + '" alt=""></a>') + '</div>';
+      }).join('');
+    }).catch(function () {});
+  }
+  setInterval(load, 15000);
+})();
+</script>
+<div class="grid g2" style="margin-top:.8rem">
+  <form class="card no-draft sl-card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 style="margin-top:0">📍 Attendance</h2>
+    <div class="sl-rules"><b>📜 Attendance rules</b><ol>{% for r in live_att_rules() %}<li>{{ r }}</li>{% endfor %}</ol>
+      <label class="chk"><input type="checkbox" name="agree" value="1" required> I have read the rules and I agree</label></div>
+    <label class="sl-lab">Type the code on the board</label>
+    <input class="sl-code" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" required placeholder="····">
+    <button class="btn green sl-btn">✔ Mark me present</button>
+    <p class="muted" style="font-size:.8rem;text-align:center">or 📷 scan the QR on the board with your camera</p>
+    {% if today %}<div class="sl-list">{% for a in today %}<div>✅ {{ a.code }} <small class="muted">{{ a.at[:16] }}</small></div>{% endfor %}</div>{% endif %}
+  </form>
+  <div class="card sl-card">
+    <h2 style="margin-top:0">✍ Tests</h2>
+    {% for t in tests if not (t.id in mine and mine[t.id].submitted_at) %}
+      <div class="sl-test"><b>{{ t.name }} · {{ t.code }}</b><br><small class="muted">{{ t.minutes }} minutes{% if t.title %} · {{ t.title }}{% endif %}</small>
+        {% if t.id in mine %}<a class="btn green sl-btn" href="{{ url_for('stu_test', tid=t.id) }}">▶ Continue my test</a>{% endif %}</div>
+    {% endfor %}
+    <form method="post" action="{{ url_for('stu_test_join') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="sl-lab">Join code</label>
+      <input class="sl-code" name="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" required placeholder="····">
+      <button class="btn green sl-btn">Next: read the rules ›</button></form>
+    <p class="muted" style="font-size:.78rem">You read the test rules before it starts. One attempt only.</p>
+  </div>
+</div>
+<div class="card"><h2 style="margin-top:0">📊 My test results</h2>
+  {% if not done %}<p class="muted" style="margin:0">No test yet.</p>{% endif %}
+  {% for t in done %}<div class="sl-res"><div><b>{{ t.name }} · {{ t.code }}</b><br><small class="muted">{{ t.semester }} {{ t.session }}{% if t.submitted_at %} · {{ t.submitted_at[:10] }}{% endif %}</small></div>
+    <div>{% if not t.submitted_at %}<a class="btn small green" href="{{ url_for('stu_test', tid=t.id) }}">Continue</a>
+      {% elif t.visible %}<a href="{{ url_for('stu_test', tid=t.id) }}" class="sl-score">{{ '%g'|format(t.score) }} / {{ '%g'|format(t.total) }}</a>
+      {% else %}<span class="pill">Submitted ✓ · score not released yet</span>{% endif %}</div></div>
+    {% if t.reason and t.reason.startswith('Auto') %}<div class="sl-reason">⚠ {{ t.reason }}</div>{% endif %}{% endfor %}
+</div>
+{% endblock %}

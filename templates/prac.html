@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">🧪 Practical coverage</h1><div class="spacer"></div>
+  <form method="get" class="row" style="gap:.4rem">
+    <select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x==ses }}>{{ x }}</option>{% endfor %}</select>
+    <select name="semester" onchange="this.form.submit()">{% for x in ('First','Second') %}<option {{ 'selected' if x==sem }}>{{ x }}</option>{% endfor %}</select>
+    <select name="prog" onchange="this.form.submit()"><option value="">ND and HND</option>{% for x in ('ND','HND') %}<option {{ 'selected' if x==prog }}>{{ x }}</option>{% endfor %}</select>
+  </form>
+</div>
+{% if not has_cur %}
+<div class="card"><p style="margin:0">Upload the curriculum first (Course Allocation, then Curriculum). The courses and their practicals come from it.</p></div>
+{% else %}
+<div class="card">
+  <p style="margin-top:0">Each lecturer of a course with practicals is told in the app and by email, and enters the number of practicals carried out. You see the coverage here and download it in the department's form.</p>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap">
+    <form method="post" action="{{ url_for('prac_tell') }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="prog" value="{{ prog }}">
+      <button class="btn green" onclick="return confirm('Tell every lecturer with a practical course this semester (in the app and by email)?')">🔔 Tell the lecturers now</button></form>
+    <a class="btn" href="{{ url_for('wa_send', k='prac_tell', session=ses, semester=sem, prog=prog or None) }}">📲 WhatsApp: what each course covers</a>
+    <a class="btn ghost" href="{{ url_for('prac_export', fmt='docx', session=ses, semester=sem, prog=prog or None) }}">⬇ Word</a>
+    <a class="btn ghost" href="{{ url_for('prac_export', fmt='pdf', session=ses, semester=sem, prog=prog or None) }}">⬇ PDF</a>
+    <a class="btn ghost" href="{{ url_for('prac_export', fmt='xlsx', session=ses, semester=sem, prog=prog or None) }}">⬇ Excel</a>
+    <a class="btn ghost" href="{{ url_for('prac_export', fmt='docx', session=ses, semester=sem, prog=prog or None, both=1) }}">⬇ Both semesters (Word)</a>
+    <a class="btn ghost" href="{{ url_for('wa_send', k='prac_form', session=ses, semester=sem, prog=prog or None) }}">📲 WhatsApp the coverage form</a>
+    <a class="btn ghost" href="{{ url_for('prac_plan_page') }}">✏ Numbers of practicals</a>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('prac_tell') }}" id="remindf">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}"><input type="hidden" name="prog" value="{{ prog }}"><input type="hidden" name="what" value="remind">
+{% for g in groups %}
+<div class="card">
+  <h2 style="margin-top:0">{{ g.level }} · {{ g.semester }} semester</h2>
+  <div class="table-wrap"><table class="al-t">
+    <thead><tr><th>S/N</th><th>Course title</th><th>Code</th><th>Total no. of practicals</th><th>No. carried out</th><th>Coverage (%)</th><th>Lecturer</th><th title="Tick to remind">⏰</th></tr></thead>
+    <tbody>{% for x in g.rows %}
+      <tr><td class="c">{{ loop.index }}.</td><td><a href="{{ url_for('prac_course', code=x.code, session=ses, semester=g.semester) }}">{{ x.title }}</a>{% if x.status == 'E' %} <small class="muted">(Elective)</small>{% endif %}</td>
+        <td class="c mono">{{ x.code|replace(' ', '') }}</td>
+        <td class="c">{% if x.nil %}Nil{% elif x.total %}<b>{{ x.total }}</b>{% if x['from'] == 'nbte' %} <small class="muted" title="Counted by the app from the NBTE practical pages. Check it under Numbers of practicals.">(app)</small>{% endif %}{% else %}<a href="{{ url_for('prac_plan_page') }}" class="small">set it</a>{% endif %}</td>
+        <td class="c">{% if x.done is not none %}<b>{{ x.done }}</b>{% elif x.total %}<span class="muted">waiting</span>{% endif %}</td>
+        <td class="c">{% if x.pct is not none %}<b>{{ x.pct }}</b>{% endif %}</td>
+        <td class="small">{% for l in x.lect %}{{ l[1] }}{% if l[2] %} <span class="muted">(practical)</span>{% endif %}{{ ', ' if not loop.last }}{% else %}<span class="muted">not allocated</span>{% endfor %}{% if x.by %}<br><span class="muted">entered by {{ x.by }}</span>{% endif %}</td>
+        <td class="c">{% if x.total and x.done is none and x.lect %}<input type="checkbox" name="code" value="{{ x.code }}" checked>{% endif %}</td></tr>
+    {% endfor %}
+      <tr><td></td><td><b>TOTAL</b></td><td></td><td class="c"><b>{{ g.total }}</b></td><td class="c"><b>{{ g.done }}</b></td><td class="c"><b>{{ g.pct if g.pct is not none else '' }}</b></td><td colspan="2"></td></tr>
+    </tbody></table></div>
+  <p class="small" style="margin:.5rem 0 0">{{ g.level }} {{ g.semester|upper }} SEMESTER {{ ses }} SESSION ({{ g.set }} SET) · <b>OVERALL SUCCESS RATE = ________ %</b></p>
+</div>
+{% endfor %}
+{% if waiting %}
+<div class="card">
+  <b>⏳ {{ waiting|length }} course(s) still waiting for the number carried out.</b>
+  <div class="row" style="gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
+    <button class="btn gold">⏰ Remind the ticked lecturers (app and email)</button>
+    <a class="btn" href="{{ url_for('wa_send', k='prac_waiting', session=ses, semester=sem, prog=prog or None) }}">📲 WhatsApp the list of who has not entered</a>
+    <a class="btn ghost" href="{{ url_for('wa_people', k='prac_waiting', session=ses, semester=sem, prog=prog or None) }}">📲 WhatsApp each lecturer</a>
+  </div>
+</div>
+{% endif %}
+</form>
+{% endif %}
+{% endblock %}

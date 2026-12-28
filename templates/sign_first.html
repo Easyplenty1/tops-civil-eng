@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flash warn" style="margin-bottom:1rem">✍ <b>Your signature is needed before you continue.</b> You have {{ n }} result(s) in the app{% if n_sent %} — {{ n_sent }} already with the HOD{% endif %} — and every one of them must carry your signature. Add it once below; it appears on all of them at once (screen, Print, PDF, Word, Excel), and the HOD, Examiner and Admin see it too.</div>
+{% include "_sig_box.html" %}
+{% endblock %}

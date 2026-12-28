@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="al-head">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#0f766e,#14b8a6)">🖥</span><div><h1>Exam Questions — CBT</h1>
+    <p>{{ sem }} Semester · {{ ses }} Session · objective questions (a)–(d) in the department's CBT Excel arrangement</p></div></div>
+  <form class="al-pick" method="get"><input type="hidden" name="view" value="{{ view }}">
+    <select name="session" onchange="this.form.submit()">{% for x in all_sessions %}<option {{ 'selected' if x==ses }}>{{ x }}</option>{% endfor %}</select>
+    <select name="semester" onchange="this.form.submit()">{% for x in ('First','Second') %}<option {{ 'selected' if x==sem }}>{{ x }}</option>{% endfor %}</select></form>
+</div>
+<nav class="tabs ex-kind">
+  <a href="{{ url_for('exams', session=ses, semester=sem) }}">📝 Theory</a>
+  <a href="{{ url_for('cbt_list', session=ses, semester=sem) }}" class="on">🖥 CBT (objective)</a>
+  <a href="{{ url_for('exam_files') }}">📁 Saved work</a>
+</nav>
+{% if editor %}
+<nav class="tabs">
+  <a href="?session={{ ses }}&semester={{ sem }}&view=all" class="{{ 'on' if view=='all' }}">📥 All courses</a>
+  <a href="?session={{ ses }}&semester={{ sem }}&view=mine" class="{{ 'on' if view=='mine' }}">✏ My own courses</a>
+</nav>
+{% endif %}
+<div class="tab-body">
+{% if view == 'all' %}
+  <div class="ex-counts"><span class="ex-st none">Not started <b>{{ counts.NONE }}</b></span>
+    {% for k, v in status.items() %}<span class="ex-st {{ k|lower }}">{{ v }} <b>{{ counts[k] }}</b></span>{% endfor %}</div>
+  <div class="grid g2" style="margin:1rem 0">
+    <form method="get" action="{{ url_for('cbt_collate') }}" class="cmd cmd-export">
+      <header><span class="cmd-ic">📦</span><div><h3>Collate approved CBT questions</h3><p>one Excel file per course named by the code (e.g. CEC 101.xlsx), all in a zip</p></div></header>
+      <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+      <div class="row" style="gap:.4rem;margin-top:.5rem"><select name="cls" class="csel"><option value="">All classes</option>{% for c in classes %}<option value="{{ c }}">{{ level_text(c) }}</option>{% endfor %}</select></div>
+      <div class="row" style="gap:.4rem;margin-top:.4rem">
+        <button class="fbtn xls" formaction="{{ url_for('cbt_collate', fmt='zip') }}">CBT Excel files (zip)</button></div>
+    </form>
+    <form method="post" action="{{ url_for('cbt_target') }}" class="cmd cmd-tools no-draft">
+      <header><span class="cmd-ic">⚙</span><div><h3>Questions expected per course</h3><p>a guide for the lecturers — more is accepted</p></div></header>
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}">
+      <div class="row" style="gap:.4rem;margin-top:.5rem"><input type="number" name="target" min="1" max="1000" value="{{ target }}" style="width:7rem"><button class="pbtn" style="--c:#1B6B3A">Save</button></div>
+    </form>
+  </div>
+  {% if not rows %}<div class="al-empty">No course is allocated for {{ sem }} Semester {{ ses }} yet.</div>{% endif %}
+  {% for c in classes %}
+  <h3 class="ex-cls">{{ level_text(c) }}</h3>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>Code</th><th>Course title</th><th>Lecturer</th><th class="c">Questions</th><th>Status</th><th>Download</th><th></th></tr></thead><tbody>
+  {% for r in rows if r.cls == c %}{% set p = r.paper %}<tr>
+    <td><b>{{ r.code }}</b></td><td>{{ r.title }}</td><td>{{ r.staff or '' }}</td>
+    <td class="c">{{ p.n if p else '' }}</td>
+    <td>{% if p %}<span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>{% if p.orig_fmt %} <span class="orig-tag">📎 {{ p.orig_fmt }}</span>{% endif %}{% else %}<span class="ex-st none">Not started</span>{% endif %}</td>
+    <td>{% if p and p.n %}<a class="fbtn xls" href="{{ url_for('cbt_export', pid=p.id, fmt='xlsx') }}">CBT Excel</a>{% endif %}</td>
+    <td>{% if p %}<a class="pbtn" style="--c:#0f766e;padding:.3rem .7rem" href="{{ url_for('cbt_edit', pid=p.id) }}">{{ 'Review' if p.status == 'SUBMITTED' else 'Open' }}</a>
+      {% else %}<form method="post" action="{{ url_for('cbt_open') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% for k in ('code','title','cls','units') %}<input type="hidden" name="{{ k }}" value="{{ r[k] }}">{% endfor %}<input type="hidden" name="owner" value="{{ r.user_id or '' }}">
+        <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+        <button class="pbtn ghost" style="--c:#0f766e;padding:.3rem .7rem">Start</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+  {% endfor %}
+{% else %}
+  {% if not rows %}<div class="al-empty">No course is allocated to you for {{ sem }} Semester {{ ses }} yet.</div>{% endif %}
+  <div class="ex-cards">
+  {% for r in rows %}{% set p = r.paper %}
+    <div class="ex-card {{ (p.status if p else 'none')|lower }}">
+      <div class="ex-top"><b>{{ r.code }}</b> <span>{{ r.title }}</span></div>
+      <div class="muted" style="font-size:.8rem">{{ level_text(r.cls) }}{% if p %} · <b>{{ p.n }}</b> question{{ 's' if p.n != 1 }} (expected {{ target }}+){% endif %}</div>
+      <div style="margin:.45rem 0">{% if p %}<span class="ex-st {{ p.status|lower }}">{{ status[p.status] }}</span>{% else %}<span class="ex-st none">Not started</span>{% endif %}</div>
+      {% if p and p.status == 'RETURNED' and p.comment %}<div class="ex-comment">💬 {{ p.reviewed_by }}: {{ p.comment }}</div>{% endif %}
+      {% if p %}<a class="pbtn" style="--c:#0f766e" href="{{ url_for('cbt_edit', pid=p.id) }}">{{ 'View' if p.status in ('SUBMITTED','APPROVED') else 'Continue' }}</a>
+      {% else %}<form method="post" action="{{ url_for('cbt_open') }}" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+        {% for k in ('code','title','cls','units') %}<input type="hidden" name="{{ k }}" value="{{ r[k] }}">{% endfor %}
+        <input type="hidden" name="session" value="{{ ses }}"><input type="hidden" name="semester" value="{{ sem }}">
+        <button class="pbtn" style="--c:#0f766e">🖥 Prepare the CBT questions</button></form>{% endif %}
+    </div>
+  {% endfor %}</div>
+{% endif %}
+</div>
+{% endblock %}

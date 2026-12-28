@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card-head"><h1 style="margin:0">📊 Success Failure Rate (Accreditation)</h1><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('saved_work') }}">← Load Saved Work</a></div>
+<nav class="tabs">
+  <a href="{{ url_for('accreditation', src='saved') }}">📂 From saved results</a>
+  <a href="{{ url_for('accreditation', src='bs') }}">📄 From broadsheet(s) PDF</a>
+  <a href="{{ url_for('semres_page') }}" class="on">🎓 Semester results</a>
+</nav>
+<div class="tab-body">
+  <p class="muted" style="margin-top:0">Upload the detail broadsheet PDF(s) — one semester, two, or all four — and the app makes every student's
+    <b>SEMESTER RESULT</b> (with the other courses / carry-overs, GPA, CGPA and remark), and can send them to the students' dashboards.</p>
+  <div class="sr-grid">
+    <form method="post" action="{{ url_for('semres_upload') }}" enctype="multipart/form-data" class="box-blue no-draft">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <b>📄 Broadsheet PDF(s)</b> — pick one or several at once.
+      <div class="row" style="margin-top:.5rem"><input type="file" name="files" accept=".pdf" multiple required style="max-width:280px">
+        <button class="btn green small">Read</button></div>
+      {% if store %}<div class="sr-terms">{% for b in store.sheets %}<span title="{{ b.file }}">{{ b.head.level }} · {{ b.head.semester }} · {{ b.head.session }} · {{ b.head.mode }} ({{ b.students|length }})</span>{% endfor %}</div>
+      <small class="muted">Read {{ store.uploaded[:16] }} — uploading again replaces these.</small>{% endif %}
+    </form>
+    {% if store %}
+    <div class="box-green">
+      <b>⬇ Semester results — all {{ total }} students</b> <small class="muted">(each student starts on a new page)</small>
+      <div class="row" style="margin-top:.5rem;gap:.3rem;flex-wrap:wrap"><small>All semesters together:</small>
+        <a class="fbtn pdf" href="{{ url_for('semres_export', fmt='pdf') }}">PDF</a><a class="fbtn word" href="{{ url_for('semres_export', fmt='docx') }}">Word</a><a class="fbtn xls" href="{{ url_for('semres_export', fmt='xlsx') }}">Excel</a></div>
+      <div class="row" style="margin-top:.35rem;gap:.3rem;flex-wrap:wrap"><small>Each semester separately:</small>
+        <a class="fbtn pdf" href="{{ url_for('semres_export', fmt='pdf', sep=1) }}">PDF</a><a class="fbtn word" href="{{ url_for('semres_export', fmt='docx', sep=1) }}">Word</a><a class="fbtn xls" href="{{ url_for('semres_export', fmt='xlsx', sep=1) }}">Excel</a></div>
+    </div>
+    <form method="post" action="{{ url_for('semres_send') }}" class="box-blue no-draft sr-mode" onsubmit="return confirm('Send these semester results to the students\'s dashboards now?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <b>📤 Send to students</b> — the results show on their dashboards at once (you can cancel).
+      <label><input type="radio" name="mode" value="missing" checked> Add only what is missing — keep results already in the app</label>
+      <label><input type="radio" name="mode" value="replace"> Replace with the broadsheet results</label>
+      <button class="btn green small" style="margin-top:.3rem">📤 Send to all {{ total }} students</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if store %}
+  <form method="get" class="row" style="margin-bottom:.5rem"><input type="text" name="q" value="{{ q }}" placeholder="Search matric or name" style="max-width:260px">
+    <button class="btn small">Search</button>{% if q %}<a class="btn ghost small" href="{{ url_for('semres_page') }}">Clear</a>{% endif %}</form>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>S/N</th><th>Matric No.</th><th>Name</th><th>Semesters</th><th class="c">CGPA</th><th>Remark</th><th>Together</th><th>Separate</th><th></th></tr></thead><tbody>
+  {% for p in people %}{% set last = p.terms[-1] %}<tr>
+    <td class="c">{{ loop.index }}</td><td><b>{{ p.matric }}</b></td><td>{{ p.name|upper }}</td><td class="c">{{ p.terms|length }}</td>
+    <td class="c"><b>{{ '%.2f'|format(last.cgpa or 0) }}</b></td><td><small>{{ last.remark }}</small></td>
+    <td><a class="fbtn pdf" href="{{ url_for('semres_export', fmt='pdf', matric=p.matric) }}">PDF</a><a class="fbtn word" href="{{ url_for('semres_export', fmt='docx', matric=p.matric) }}">Word</a><a class="fbtn xls" href="{{ url_for('semres_export', fmt='xlsx', matric=p.matric) }}">Excel</a></td>
+    <td><a class="fbtn pdf" href="{{ url_for('semres_export', fmt='pdf', matric=p.matric, sep=1) }}">PDF</a><a class="fbtn word" href="{{ url_for('semres_export', fmt='docx', matric=p.matric, sep=1) }}">Word</a></td>
+    <td><form method="post" action="{{ url_for('semres_send') }}" class="no-draft" onsubmit="return confirm('Send {{ p.matric }}\'s results to the dashboard (only what is missing)?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="matric" value="{{ p.matric }}"><input type="hidden" name="mode" value="missing"><button class="btn ghost small">📤 Send</button></form></td>
+  </tr>{% else %}<tr><td colspan="9" class="muted c">Nobody matches.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="al-empty">Upload the broadsheet PDF(s) to begin. (The PDFs uploaded in "From broadsheet(s) PDF" are used here too.)</div>{% endif %}
+
+  {% if batches %}
+  <h3 style="margin-top:1.4rem">Sent to students</h3>
+  <div class="table-wrap"><table class="al-t"><thead><tr><th>When</th><th>What</th><th>How</th><th class="c">Results sent</th><th class="c">Kept from the app</th><th>By</th><th></th></tr></thead><tbody>
+  {% for b in batches %}<tr class="sr-batch {{ 'cancelled' if b.cancelled_at }}">
+    <td>{{ b.sent_at[:16] }}</td><td>{{ b.label }}</td><td>{{ 'Replace' if b.mode == 'replace' else 'Only what was missing' }}</td>
+    <td class="c">{{ b.n_rows }}</td><td class="c">{{ b.n_kept }}</td><td>{{ b.sent_by }}</td>
+    <td>{% if b.cancelled_at %}<small>Cancelled {{ b.cancelled_at[:16] }} by {{ b.cancelled_by }}</small>{% else %}
+      <form method="post" action="{{ url_for('semres_cancel', bid=b.id) }}" class="no-draft" onsubmit="return confirm('Take these results back from the students\'s dashboards?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small" style="color:#b42318">✖ Cancel this send</button></form>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</div>
+{% endblock %}

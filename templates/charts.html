@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+{% macro bar(v, prev=None) %}<div class="ch-bar"><i style="width:{{ v }}%" class="{{ 'lo' if v < 50 else ('mid' if v < 70 else 'hi') }}"></i>{% if prev is not none %}<b class="ch-prev" style="left:{{ prev }}%" title="Last session {{ prev }}%"></b>{% endif %}<span>{{ v }}%</span></div>{% endmacro %}
+<div class="al-head no-print">
+  <div class="al-title"><span class="al-ic" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">📈</span><div><h1>Charts</h1>
+    <p>How the students did — from the results sent. Pass = any grade except F (absent and No ATT not counted).</p></div></div>
+  <form class="al-pick" method="get">
+    <select name="session" onchange="this.form.submit()">{% for x in sessions %}<option {{ 'selected' if x == ses }}>{{ x }}</option>{% endfor %}</select>
+    <select name="semester" onchange="this.form.submit()"><option value="">Both semesters</option>{% for x in ('First', 'Second') %}<option {{ 'selected' if x == sem }}>{{ x }}</option>{% endfor %}</select>
+    <button type="button" class="btn small ghost" onclick="window.print()">🖨 Print</button></form>
+</div>
+<h2 class="print-only">Results analysis · {{ sem ~ ' semester ' if sem }}{{ ses }}</h2>
+{% if not courses %}<div class="al-empty">No result has been sent for {{ sem ~ ' semester ' if sem }}{{ ses }} yet.</div>{% else %}
+<div class="grid g4" style="margin-bottom:1rem">
+  <div class="stat"><b>{{ courses|length }}</b><span>Results sent</span></div>
+  <div class="stat"><b>{{ total }}</b><span>Scores (students × courses)</span></div>
+  <div class="stat {{ 'red' if rate < 50 else '' }}"><b>{{ rate }}%</b><span>Overall pass rate</span></div>
+  <div class="stat red"><b>{{ total - passed }}</b><span>Failed (F)</span></div>
+</div>
+<div class="grid g2">
+  <div class="card"><h2 style="margin-top:0">By level</h2>
+    {% for o in levels %}<div class="ch-row"><div class="ch-l"><b>{{ o.name }}</b><small>{{ o.courses }} course(s) · avg {{ o.avg }}</small></div>{{ bar(o.rate) }}</div>{% endfor %}</div>
+  <div class="card"><h2 style="margin-top:0">Grade spread</h2>
+    {% set mx = spread|map(attribute=1)|max %}
+    <div class="ch-cols">{% for g, n in spread %}<div class="ch-col"><span>{{ n }}</span><i style="height:{{ (100 * n / mx)|round(0) }}%" class="{{ 'lo' if g == 'F' else 'hi' }}"></i><b>{{ g }}</b></div>{% endfor %}</div></div>
+</div>
+<div class="card"><h2 style="margin-top:0">By course <small class="muted">— the black mark is last session ({{ prev }})</small></h2>
+  {% for c in courses %}<div class="ch-row"><div class="ch-l"><b>{{ c.code }}</b> <small>{{ c.level }}{% if c.programme %} · {{ c.programme }}{% endif %}{% if not sem %} · {{ c.semester }}{% endif %}</small><small>{{ c.lecturer }} · {{ c.passed }}/{{ c.n }} passed · avg {{ c.avg }}{% if c.absent %} · {{ c.absent }} absent{% endif %}{% if c.prev is not none %} · last session {{ c.prev }}%{% endif %}</small></div>{{ bar(c.rate, c.prev) }}</div>{% endfor %}</div>
+<div class="grid g2">
+  <div class="card"><h2 style="margin-top:0">By lecturer</h2>
+    {% for o in lecturers %}<div class="ch-row"><div class="ch-l"><b>{{ o.name }}</b><small>{{ o.courses }} course(s) · {{ o.n }} scores · avg {{ o.avg }}</small></div>{{ bar(o.rate) }}</div>{% endfor %}</div>
+  <div class="card"><h2 style="margin-top:0">Needs attention</h2><p class="muted" style="margin-top:0">The 5 courses with the lowest pass rate.</p>
+    {% for c in worst %}<div class="ch-row"><div class="ch-l"><b>{{ c.code }}</b> <small>{{ c.level }}</small><small>{{ c.lecturer }}</small></div>{{ bar(c.rate) }}</div>{% endfor %}</div>
+</div>
+{% endif %}
+{% endblock %}

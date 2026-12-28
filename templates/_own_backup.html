@@ -1,0 +1,28 @@
+{# 3.0 Nov: a Lecturer / Examiner / Project Coordinator: his own work in two places, this PC and his own email #}
+{% set ob = own_backup() %}
+<div class="card bp-card" id="ownbackup">
+  <h2 style="margin-top:0">🗂 Your work in two places</h2>
+  <div class="bp-grid">
+    <div class="bp ok"><b>💻 This PC</b><br><small>Your results are kept on the host PC and backed up there by themselves. You can also press ⬇ Download backup now.</small></div>
+    <div class="bp {{ 'bad' if (not ob.on or not ob.ready) else 'ok' }}"><b>📧 Your email</b><br>
+      <small>{% if not ob.ready %}Email sending is not set up in the app yet: ask the person who looks after the app to set up 📧 Email.{% elif ob.on and ob.to %}To {{ ob.to }}, from {{ '%02d'|format(ob.hour) }}:00 on every day your work changed.{% elif ob.on %}On, but no address yet.{% else %}Off: tick it below.{% endif %}</small><br>
+      {% if ob.on %}<span>{{ ('Last sent: ' ~ ob.last) if ob.last else 'Nothing sent yet' }}</span>
+      {% if ob.wait %}<br><small>Waiting for internet on the host PC</small>{% endif %}{% endif %}</div>
+  </div>
+  <form method="post" action="{{ url_for('own_backup_email') }}" class="no-draft" style="margin-top:1rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid">
+      <div><label class="chk"><input type="checkbox" name="on" {{ 'checked' if ob.on }}> Email my backup to me</label>
+        <input name="to" value="{{ ob.to_set }}" placeholder="yourname@gmail.com">
+        <small class="muted">Empty = the email confirmed in your My account{{ (' (' ~ ob.to ~ ')') if ob.to and not ob.to_set }}.</small></div>
+      <div><label>Send it from</label>
+        <select name="hour">{% for h in range(7, 22) %}<option value="{{ h }}" {{ 'selected' if h == ob.hour }}>{{ '%02d'|format(h) }}:00</option>{% endfor %}</select>
+        <small class="muted">Once a day at most, only when your work changed. Without internet it waits and goes later.</small></div>
+    </div>
+    <p class="small muted" style="margin:.5rem 0 0">Only your own work is in it: your result sheets, folders, Tab 2 settings and signature. Nobody else's.</p>
+    <div class="row" style="margin-top:.6rem;gap:.5rem">
+      <button class="btn green" name="action" value="save">💾 Save</button>
+      <button class="btn ghost" name="action" value="now" formnovalidate>📧 Email me a backup now</button>
+    </div>
+  </form>
+</div>

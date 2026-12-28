@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+{% set qs = {'session': session, 'level': tab, 'mode': mode or None} %}
+<div class="card-head"><h1 style="margin:0">👥 Student Register</h1>
+  <span class="muted">{{ total }} student(s) in the register</span><div class="spacer"></div>
+  <a class="btn ghost small" href="{{ url_for('saved_work') }}">← Load Saved Work</a></div>
+<p class="muted" style="margin-top:0">One row per student (matric + name). The level is worked out from the matric number for the session you choose — e.g. a 24HCE student is HND II in 2025/2026.</p>
+
+<form class="card row" method="get">
+  <label style="margin:0">Session</label>
+  <select name="session" style="width:auto">{% for s in sessions %}<option {{ 'selected' if s==session }}>{{ s }}</option>{% endfor %}</select>
+  <input type="hidden" name="level" value="{{ tab }}">
+  <select name="mode" style="width:auto"><option value="">Full &amp; Part Time</option>
+    <option {{ 'selected' if mode=='Full Time' }}>Full Time</option><option {{ 'selected' if mode=='Part Time' }}>Part Time</option></select>
+  <input type="text" name="q" value="{{ q }}" placeholder="Search matric or name" style="max-width:240px">
+  <button class="btn green small">Show</button>
+</form>
+
+<nav class="tabs">{% for t in tabs %}
+  <a href="{{ url_for('student_register', session=session, level=t, mode=mode or None, q=q or None) }}" class="{{ 'on' if t==tab }}">{{ t }}{% if t in counts %} ({{ counts[t] }}){% endif %}</a>
+{% endfor %}</nav>
+<div class="tab-body">
+  {% if can_delete %}
+  <form method="post" action="{{ url_for('register_freshers') }}" enctype="multipart/form-data" class="box-blue fresh-box no-draft">
+    <input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in qs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    <b>🎓 Upload new students (freshers)</b> — only the session, level and mode are needed, with a list of Matric No. and Name. <b>No matric number yet?</b> Upload the <b>Form No.</b> and Name — change them to Matric No. below when the numbers come out.
+    Every lecturer then gets them in <i>New result sheet → Type the scores</i> by choosing the session and level.
+    <div class="row" style="margin-top:.5rem;gap:.4rem;flex-wrap:wrap">
+      <input type="text" name="fsession" value="{{ session }}" list="fs-list" style="width:8rem" required>
+      <datalist id="fs-list">{% for s in sessions %}<option value="{{ s }}">{% endfor %}</datalist>
+      <select name="flevel" style="width:auto">{% for l in ('ND I','HND I','ND II','HND II') %}<option {{ 'selected' if l == tab }}>{{ l }}</option>{% endfor %}</select>
+      <select name="fmode" style="width:auto"><option>Full Time</option><option {{ 'selected' if mode=='Part Time' }}>Part Time</option></select>
+      <input type="file" name="file" accept=".xlsx,.xlsm,.csv,.docx,.pdf" required style="max-width:260px">
+      <button class="btn green small">Upload</button>
+      <a class="btn ghost small" href="{{ url_for('register_freshers_template') }}">⬇ Blank list (Excel)</a>
+    </div>
+  </form>
+  <form method="post" action="{{ url_for('register_link_matric') }}" enctype="multipart/form-data" class="box-blue fresh-box no-draft">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <b>🔗 Change Form No. → Matric No.</b> — when the matric numbers come out. Everything the student has under the Form No.
+    (register, sign-in, attendance, tests, assignments, complaints, score sheets, notifications) moves to the Matric No.
+    <div class="row" style="margin-top:.5rem;gap:.4rem;flex-wrap:wrap;align-items:flex-start">
+      <textarea name="pairs" rows="2" style="max-width:320px" placeholder="2025/ND/0123  25HCE001&#10;2025/ND/0124  25HCE002"></textarea>
+      <span class="muted" style="align-self:center">or</span>
+      <input type="file" name="file" accept=".xlsx,.xlsm,.csv" style="max-width:240px" title="Excel / CSV with two columns: Form No. and Matric No.">
+      <button class="btn gold small">🔗 Change</button>
+    </div>
+    <small class="muted">One per line: Form No. then Matric No. — or an Excel / CSV with the two columns.</small>
+  </form>
+  {% endif %}
+  <div class="grid g2" style="margin-bottom:.8rem">
+    <form method="post" action="{{ url_for('register_import') }}" enctype="multipart/form-data" class="box-blue">
+      <input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in qs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <b>📂 Import names</b> — Word, Excel, CSV or PDF with Matric No. and Name (several tables / pages are all read).
+      <div class="row" style="margin-top:.5rem"><input type="file" name="file" accept=".xlsx,.xlsm,.csv,.docx,.pdf" required style="max-width:280px">
+        <button class="btn green small">Import</button></div>
+    </form>
+    <form method="post" action="{{ url_for('register_from_saved') }}" class="box-green">
+      <input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in qs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <b>📥 Fill from saved results</b> — adds every student found in {{ 'all lecturers\' ' if is_reviewer else 'your ' }}saved results (existing names are kept).
+      <div style="margin-top:.5rem"><button class="btn small">Add students from saved results</button></div>
+    </form>
+  </div>
+
+  <div class="row" style="margin-bottom:.6rem">
+    <b>Export {{ tab }}{% if mode %} · {{ mode }}{% endif %} · {{ session }}:</b>
+    <a class="btn small" href="{{ url_for('register_export', fmt='pdf', **qs) }}">PDF</a>
+    <a class="btn ghost small" href="{{ url_for('register_export', fmt='docx', **qs) }}">Word</a>
+    <a class="btn ghost small" href="{{ url_for('register_export', fmt='xlsx', **qs) }}">Excel</a>
+  </div>
+
+  <form method="post" action="{{ url_for('register_save') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">{% for k, v in qs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+    {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+    <div class="table-wrap"><table class="entry">
+      <thead><tr><th class="c">S/N</th><th>Matric No.</th><th>Student Name</th><th>Mode</th><th>Level in {{ session }}</th><th class="c">Entry</th>{% if can_delete %}<th class="c">Delete</th>{% endif %}</tr></thead>
+      <tbody>
+      {% set ns = namespace(g='') %}
+      {% for r, lv, info in rows %}
+        {% if tab in ('Rerunners', 'All') and info.key == 'Rerunners' and ns.g != info.group ~ info.mode %}{% set ns.g = info.group ~ info.mode %}
+        <tr class="rr-head"><td colspan="7">🔁 RERUNNERS — {{ info.group }}{% if info.mode %} · {{ info.mode }}{% endif %}</td></tr>{% endif %}
+        <tr{% if info.flag %} class="row-check"{% endif %}><td class="c">{{ loop.index }}</td>
+          <td><input class="mat" name="rm_{{ r.id }}" value="{{ r.matric }}">{% if info.flag %}<span class="chk-mat" title="This matric number could not be read. It is placed with the student above it — correct it here or in Edit Matric / Name.">⚠ check matric</span>{% endif %}</td>
+          <td><input class="nm" name="rn_{{ r.id }}" value="{{ r.name }}" style="min-width:16rem"></td>
+          <td><select name="rmode_{{ r.id }}" style="width:auto;padding:.3rem">{% for x in ['Full Time','Part Time',''] %}<option value="{{ x }}" {{ 'selected' if (r.mode or info.mode)==x }}>{{ x or '—' }}</option>{% endfor %}</select></td>
+          <td>{{ lv or '—' }}</td><td class="c"><small>{{ info.entry or r.entry_session }}</small></td>
+          {% if can_delete %}<td class="c"><input type="checkbox" name="del_{{ r.id }}"></td>{% endif %}</tr>
+      {% else %}<tr><td colspan="7" class="muted c">Nobody here yet — import a names list or fill from saved results.</td></tr>{% endfor %}
+        <tr><td class="c">+</td><td><input class="mat" name="new_matric" placeholder="New matric"></td><td><input class="nm" name="new_name" placeholder="Name" style="min-width:16rem"></td><td colspan="4" class="muted"><small>type to add one student</small></td></tr>
+      </tbody>
+    </table></div>
+    <div class="row" style="margin-top:.6rem"><button class="btn green">💾 Save register</button>
+      {% if can_delete %}<small class="muted">Tick Delete to remove a student from the register (saved results are not touched).</small>{% endif %}</div>
+  </form>
+</div>
+{% endblock %}

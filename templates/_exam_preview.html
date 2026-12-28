@@ -1,0 +1,34 @@
+{# v4.6 — the paper as it prints: full heading, instruction, time, every question with its marks #}
+{% macro head(info) %}
+<div class="xp-head">
+  <img src="{{ url_for('logo', v=logo_v()) }}" alt="" class="xp-logo">
+  <div class="xp-lines"><div class="xp-inst">{{ info.inst|upper }}</div><div>{{ info.school }}</div>
+    <div>{{ info.dept|upper }}</div><div>{{ info.exam_line }}</div></div>
+  <span class="xp-logo"></span>
+</div>
+<div class="xp-two"><span>Course: {{ info.title_c|upper }}</span><span>Code: {{ info.code }}</span>
+  <span>Level: {{ info.level|upper }}</span><span>COURSE UNITS: {{ info.units }}</span></div>
+<hr class="xp-rule">
+{% endmacro %}
+<div class="xp-tabs tabs"><a href="#" class="on" data-x="paper">Question paper</a><a href="#" data-x="guide">Marking guide</a><a href="#" data-x="marks">Marks</a>{% if live %}<span class="xp-live">● live — not saved yet</span>{% endif %}</div>
+<div class="xp-sheet" data-x="paper" style="--fs:{{ (p.font or 11.5) }}pt">
+  {{ head(info) }}
+  <div class="xp-ins1">Instruction: {{ pl.instruction }}</div>
+  <div class="xp-ins"><span>{% if 'equal marks' not in pl.instruction|lower %}All questions carry equal marks.{% endif %}</span><span>Time Allowed: {{ pl.time }}</span></div>
+  {% if qs %}{{ E.html_questions(pl, qs, fig_url) }}{% else %}<p class="muted">No questions yet.</p>{% endif %}
+  <div class="xp-foot">Printed on {{ p.pages or 1 }} A4 page{{ 's' if (p.pages or 1) != 1 }} at {{ p.font or 11.5 }} pt</div>
+</div>
+<div class="xp-sheet" data-x="guide" hidden>
+  {{ head(info) }}
+  <div class="xp-gt">MARKING GUIDE AND SOLUTIONS</div>
+  {{ E.html_guide(qs, ans) }}
+</div>
+<div class="xp-sheet xp-marks" data-x="marks" hidden>
+  <p><b>{{ pl.instruction }}</b> — {{ pl.answer }} × {{ pl.each }} marks = <b>{{ pl.answer * pl.each }} marks</b> · {{ qs|length }} question{{ 's' if qs|length != 1 }} printed (rule: {{ pl.printed }})</p>
+  <table class="al-t"><thead><tr><th>Question</th><th>Part</th><th class="c">Marks</th></tr></thead><tbody>
+  {% for q in qs %}{% set ks = E.guide_keys([q]) %}
+    {% if ks|length > 1 or not ks[0].endswith('||') %}{% for k in ks %}<tr><td>{{ 'Q' ~ q.n if loop.first }}</td><td>{{ E.key_label(k)[('Q' ~ q.n)|length:] }}</td><td class="c">{{ E.key_marks(qs, k)|int if E.key_marks(qs, k) is not none }}</td></tr>{% endfor %}{% endif %}
+    <tr class="qtot"><td>{{ 'Q' ~ q.n if ks|length == 1 and ks[0].endswith('||') }}</td><td>Total for Question {{ q.n }}</td><td class="c"><b>{{ q.marks|int if q.marks is not none }}</b></td></tr>{% endfor %}
+  </tbody></table>
+  {% if notes %}<ul class="ex-notes">{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</div>

@@ -1,0 +1,786 @@
+{% extends "base.html" %}
+{% block title %}{{ s.course_code }} · {{ app_name }}{% endblock %}
+{% block content %}
+{% if need_sig %}{% include "_sig_box.html" %}{% endif %}
+<div class="card-head" style="margin-bottom:.5rem">
+  <div>
+    <h1 style="margin:0">{{ s.course_code }} <span class="muted" style="font-weight:600">{{ s.course_title }}</span></h1>
+    <small>{{ s.level }}{% if s.programme %} · {{ s.programme }}{% endif %} · {{ s.semester }} semester · {{ s.session }} · {{ s.units }} units · by {{ s.owner_name }}</small>
+    {% if s.orig_name %}<div class="orig-badge">📎 <b>Uploaded by the lecturer as {{ s.orig_fmt }}</b> · {{ s.orig_at[:10] }} — not prepared in this app; shown here in the app's format.
+      <a href="{{ url_for('sheet_original', sheet_id=s.id) }}">⬇ Original {{ s.orig_fmt }} ({{ s.orig_name }})</a></div>{% endif %}
+  </div>
+  <div class="spacer"></div>
+  <span class="pill {{ s.status }}">{{ 'Pulled back (editing)' if s.status=='RETURNED' and not s.reviewed_by else STATUS_LABEL[s.status] }}</span>
+</div>
+
+{% if not is_owner %}
+<div class="viewonly"><span class="vo-lock">🔒</span><div><b>VIEW ONLY</b> — this is {{ s.owner_name }}'s result. You can preview, print, download and comment, but you cannot change anything. The lecturer's settings are private.</div>
+  {% if (thread or can_post) and not personal %}<a href="#comments" class="vo-link">💬 Comments{% if thread %} ({{ thread|length }}){% endif %}</a>{% endif %}
+  {% if me.role == 'admin' %}<form method="post" action="{{ url_for('sheet_copy', sheet_id=s.id) }}" class="no-draft" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small green" title="Copy this result into your own results">⧉ Make a copy</button></form>{% endif %}</div>
+{% endif %}
+
+
+{% if cur_warn %}
+<div class="flash warn cur-warn">📚 {{ cur_warn.msg }}
+  {% if cur_warn.row %}<form method="post" action="{{ url_for('sheet_fixcourse', sheet_id=s.id) }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cid" value="{{ cur_warn.row.id }}">
+    <button class="btn small green">Use {{ cur_warn.row.code }} — {{ cur_warn.row.title }}{% if cur_warn.row.cu %} ({{ cur_warn.row.cu }} units){% endif %}</button></form>{% endif %}</div>
+{% endif %}
+{% if is_owner and s.status in ('APPROVED', 'SUBMITTED') %}
+<div class="appr-lock">✅ <b>Sent to the HOD</b>{% if s.submitted_at %} on {{ s.submitted_at|nicedate }}{% endif %}. It is final. {% if s.released_at %}🔓 Released — the students can see it.{% else %}🔒 The students will see it when the HOD or Admin releases it.{% endif %}
+  Need to correct something?
+  <form method="post" action="{{ url_for('sheet_correct', sheet_id=s.id) }}" style="display:inline" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small green">✏ Correct and resend</button></form>
+  <small class="muted">— a copy opens for you; when you send it, it replaces this one automatically.</small>
+  {% if s.status in ('SUBMITTED', 'APPROVED') %}{% if can_unsend(s, 'sheet') %}<div style="margin-top:.45rem"><form method="post" action="{{ url_for('unsend', kind='sheet', rid=s.id) }}" style="display:inline" class="no-draft" onsubmit="return confirm('Cancel sending {{ s.course_code }}? The HOD has not opened it yet; it comes back to you as a Draft.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small red">↩ Cancel sending</button></form>
+  <small class="muted">The HOD has not opened it yet.</small></div>{% elif seen_when(s) %}<div style="margin-top:.45rem"><small class="muted">👁 The HOD opened it {{ seen_when(s) }}: to change it now, ask the HOD to return it, or use Correct and resend.</small></div>{% endif %}{% endif %}</div>
+{% elif s.status == 'REPLACED' %}
+<div class="flash warn">♻ This result was <b>replaced</b> by a newer one the lecturer sent for the same course{% if s.note %} ({{ s.note }}){% endif %}. It no longer counts anywhere.</div>
+{% endif %}
+
+<nav class="tabs">
+  {% if editable %}<a href="?tab=import" class="{{ 'on' if tab=='import' }}">1. Import Data</a>{% endif %}
+  {% if is_owner %}<a href="?tab=formula" class="{{ 'on' if tab=='formula' }}">{{ '2' if editable else '1' }}. Formula &amp; Percentages</a>{% endif %}
+  <a href="?tab=results" class="{{ 'on' if tab=='results' }}">{% if is_owner %}{{ '3' if editable else '2' }}. {% endif %}Results{{ ' Table' if is_owner else ' preview' }}{% if rows %} ({{ rows|length }}){% endif %}</a>
+</nav>
+<div class="tab-body">
+
+{% set is_proj = cfg.course_type == 'PROJECT' %}
+{# ============================== TAB 1: IMPORT DATA ============================== #}
+{% if tab == 'import' and editable %}
+  {% if not is_proj %}<a class="ty-jump" href="#type">✍ No file? <b>Type the scores here</b> — PBT only, or everything ↓</a>{% endif %}
+  <div class="sec-line">Step 1 — Load Student Data from Excel or CSV</div>
+  <div class="box-blue">
+    Your Excel / CSV / Word file must have these columns (names can differ — you map them below):<br>
+    &nbsp;&nbsp;Matric No. &nbsp;|&nbsp; Student Name &nbsp;|&nbsp; PBT score &nbsp;|&nbsp; Attendance score (optional)<br><br>
+    Attendance can be: (A) One mark applied equally to ALL students (set in Step 2),<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(B) A column in the file with per-student scores.
+  </div>
+  <div class="row" style="margin:.8rem 0 .3rem">
+    <form method="post" action="{{ url_for('sheet_upload', sheet_id=s.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="btn green-dk file-btn">Browse Excel / CSV File<input type="file" name="file" accept=".xlsx,.xlsm,.csv" onchange="this.form.submit()"></label>
+    </form>
+    <form method="post" action="{{ url_for('sheet_upload', sheet_id=s.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="btn green file-btn">Browse Word (.docx) File<input type="file" name="file" accept=".docx" onchange="this.form.submit()"></label>
+    </form>
+    <form method="post" action="{{ url_for('sheet_clear', sheet_id=s.id) }}" onsubmit="return confirm('Remove ALL students from this sheet?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn slate">🗑 Clear Data</button>
+    </form>
+  </div>
+  <p class="muted" style="font-style:italic;margin:.2rem 0 1rem">
+    {% if pending %}File read: {{ pending.filename }} — {{ pending.rows|length }} rows. Map the columns below, then press Load.
+    {% elif rows %}{{ rows|length }} students loaded.
+    {% else %}No data loaded — import an Excel or Word file to begin{% endif %}</p>
+
+  <div class="sec-line">Import from a Score Sheet &nbsp;(PDF / Word / Excel — CA, TEST, CBT optional)</div>
+  <div class="box-orange">
+    For students who already have CA, TEST, CBT scores from another sheet (matric No. + name + optional scores).<br>
+    Expected columns: S/N | Matric No. | Student Name | CA | TEST | CBT | PBT | Total — CA/TEST/CBT are optional.
+    <div class="row" style="margin-top:.7rem">
+      {% for label, acc in [('📄 Import from PDF', '.pdf'), ('📝 Import from Word', '.docx'), ('📊 Import from Excel', '.xlsx,.xlsm,.csv')] %}
+      <form method="post" action="{{ url_for('sheet_import_scoresheet', sheet_id=s.id) }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="btn orange file-btn">{{ label }}<input type="file" name="file" accept="{{ acc }}" onchange="this.form.submit()"></label>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="sec-line" id="mapping">Column Mapping &nbsp;(match your file columns)</div>
+  {% set gs = pending.guess if pending else {} %}
+  {% macro colsel(name, key, required=False) %}
+    <select name="{{ name }}" {{ 'disabled' if not pending }} {{ 'required' if required and pending }}>
+      <option value="-1">(not in file)</option>
+      {% if pending %}{% for h in pending.headers %}<option value="{{ loop.index0 }}" {{ 'selected' if pending.guess.get(key) == loop.index0 }}>{{ h }}</option>{% endfor %}{% endif %}
+    </select>
+  {% endmacro %}
+  <form method="post" action="{{ url_for('sheet_load', sheet_id=s.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="form-grid map-grid">
+      <div class="field"><label>Matric No. column</label>{{ colsel('c_matric', 'matric', True) }}</div>
+      <div class="field"><label>Student Name column</label>{{ colsel('c_name', 'name') }}</div>
+      {% if is_proj %}
+        {% if cfg.proj_n|int > 1 %}{% for i in range(1, cfg.proj_n|int + 1) %}<div class="field"><label>{{ cfg['proj_lbl' ~ i] }} score column</label>{{ colsel('c_a' ~ i, 'zz') }}</div>{% endfor %}
+        {% else %}<div class="field"><label>Project TOTAL column <span style="color:var(--red)">[required]</span></label>{{ colsel('c_total', 'total') }}</div>{% endif %}
+      {% else %}
+      <div class="field"><label>PBT score column <span style="color:var(--red)">[required]</span></label>{{ colsel('c_pbt', 'pbt', True) }}</div>
+      <div class="field"><label>Attendance column (optional)</label>{{ colsel('c_att', 'att') }}</div>
+      {% endif %}
+    </div>
+    {% if is_proj %}<p class="muted" style="font-size:.85rem">🎓 Project course — map the {{ 'assessors\' score columns' if cfg.proj_n|int > 1 else 'TOTAL column' }} (change the assessors in Step 2).</p><div style="display:none">{% endif %}
+    <div class="sec-line">Test Score &nbsp;(optional)</div>
+    <div class="box-green">
+      <label class="check" style="margin:0"><input type="checkbox" name="sep_test" id="sep_test" {{ 'checked' if cfg.sep_test or (pending and 'test' in gs) }} {{ 'disabled' if not pending }}> Include a separate TEST score column</label>
+      <div class="field" id="testcol" style="margin:.6rem 0 0;max-width:320px;{{ '' if cfg.sep_test or (pending and 'test' in gs) else 'display:none' }}"><label>TEST score column</label>{{ colsel('c_test', 'test') }}</div>
+    </div>
+    {% if is_proj %}</div>{% endif %}
+    {% if pending %}
+      <div class="row" style="margin:.4rem 0 .8rem">
+        <select name="mode" style="max-width:360px">
+          <option value="replace">Replace all students with this file</option>
+          <option value="merge">Merge: update matching matric numbers, add new ones</option>
+        </select>
+        <button class="btn green">Load students →</button>
+        <button class="btn ghost" formaction="{{ url_for('sheet_cancel_upload', sheet_id=s.id) }}" formnovalidate>Cancel</button>
+      </div>
+      <details class="box" open><summary>First rows of {{ pending.filename }}</summary>
+        <div class="table-wrap" style="margin-top:.5rem"><table class="mini">
+          <thead><tr>{% for h in pending.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for r in pending.rows[:6] %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+      </details>
+    {% endif %}
+  </form>
+
+  <div class="row" style="margin:.8rem 0">
+    <b style="color:var(--green)">Download templates:</b>
+    <a class="btn green-dk" href="{{ url_for('sheet_template', sheet_id=s.id, ext='xlsx', test='1' if cfg.sep_test else None) }}">📊 Excel Template</a>
+    <a class="btn green" href="{{ url_for('sheet_template', sheet_id=s.id, ext='docx', test='1' if cfg.sep_test else None) }}">📝 Word Template (.docx)</a>
+    <small class="muted" style="font-style:italic">← official score-sheet layout: fill in the PBT column, save, then use 'Browse Excel' or 'Browse Word (.docx) File' to import</small>
+  </div>
+  <div class="green-bar">{% if rows %}{{ rows|length }} students ready — <a href="?tab=formula">continue to Step 2: Formula &amp; Percentages →</a>{% endif %}</div>
+
+  {% if is_proj %}
+  <div class="sec-line">Student Preview &nbsp;(all imported students)</div>
+  <div class="table-wrap"><table class="preview">
+    <thead><tr><th class="c">S/N</th><th>Matric No.</th><th>Student Name</th><th class="c">PBT</th><th class="c">TEST</th><th class="c">CA</th><th class="c">CBT</th><th class="c">Total</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ 'rerun' if r.matric in reruns }}"><td class="c">{{ loop.index }}</td><td>{{ r.matric }}{% if r.matric in reruns %}<span class="tag rr">RERUN</span>{% endif %}</td><td>{{ r.name }}</td>
+        <td class="num">{{ (r.pbt_raw if r.mode=='formula' else r.pbt)|n }}</td>
+        <td class="num">{{ (r.test_raw if r.mode=='formula' and cfg.sep_test else (r.test if r.mode=='direct' else ''))|n }}</td>
+        <td class="num">{{ r.ca|n if r.mode=='direct' else '' }}</td>
+        <td class="num">{{ r.cbt|n if r.mode=='direct' else '' }}</td>
+        <td class="num">{{ r.total_given|n if r.mode=='direct' else '' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted c">No students yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if has_direct %}<p class="muted" style="font-size:.85rem">Rows with CA/CBT/Total came from an imported score sheet and keep their scores as given.</p>{% endif %}
+
+  {% else %}
+  {% set show_test = way == 'all' or cfg.sep_test %}
+  {% set show_att = cfg.use_att and cfg.att_mode == 'column' %}
+  <div class="sec-line" id="type">✍ Type the scores &nbsp;<small style="font-weight:600">(or check what was imported)</small></div>
+  <div class="ty-way">
+    <a href="?tab=import&way=pbt#type" class="{{ 'on' if way == 'pbt' }}" {% if way == 'all' and typed_all %}onclick="return confirm('Switch to PBT only? When you save, the formula works out CA / TEST / CBT again from the PBT — the CA and CBT you typed are replaced.')"{% endif %}>
+      <b>✍ PBT only</b><small>you type the PBT{{ ' and TEST' if cfg.sep_test }}; the formula works out {{ 'CA / CBT' if cfg.sep_test else 'CA / TEST / CBT' }}</small></a>
+    <a href="?tab=import&way=all#type" class="{{ 'on' if way == 'all' }}"><b>⌨ Type everything</b><small>you type CA / TEST / CBT / PBT; the TOTAL works itself out</small></a>
+  </div>
+  {% if feat('live') %}<div class="ty-live">
+    <b>📥 Bring in my live tests</b>
+    {% if live_tests %}
+    <form method="post" action="{{ url_for('sheet_live_tests', sheet_id=s.id) }}" class="no-draft ty-lt">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="way" value="{{ way }}">
+      {% for t in live_tests %}<label class="chk"><input type="checkbox" name="t" value="{{ t.id }}" checked> {{ t.name }} <small class="muted">{{ (t.started_at or '')[:10] }}</small></label>{% endfor %}
+      <button class="btn small gold" onclick="return confirm('Put each student\'s average of the ticked tests in the TEST boxes (out of {{ '%g'|format(s.max_test or 20) }})? A missed test counts as 0.')">Put the average in the TEST boxes</button>
+    </form>
+    <small class="muted">The average = the total of the ticked tests ÷ the number of tests, out of {{ '%g'|format(s.max_test or 20) }}; a missed test counts as 0.{% if way == 'pbt' %} The sheet then uses a separate TEST (CA and CBT still come from the PBT).{% endif %}</small>
+    {% else %}<small class="muted">No live test held for {{ s.course_code }} {{ s.level }} {{ s.semester }} {{ s.session }} yet (Live class → Live test).</small>{% endif %}
+  </div>{% endif %}
+  <form method="post" action="{{ url_for('sheet_type', sheet_id=s.id) }}" id="ty-form" class="ty-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="way" value="{{ way }}">
+    <input type="hidden" name="n" id="ty-n" value="{{ rows|length + 3 }}">
+    <p class="swipe-hint">◀ Swipe the table sideways for CA / TEST / CBT / PBT ▶</p>
+    <div class="table-wrap"><table class="preview ty-t">
+      <thead><tr><th class="c">S/N</th><th>Matric No.</th><th>Student Name</th>
+        {% if way == 'all' %}<th class="c">CA<br><small>/{{ '%g'|format(s.max_ca or 0) }}</small></th>{% endif %}
+        {% if show_test %}<th class="c">TEST<br><small>/{{ '%g'|format(s.max_test or 0) }}</small></th>{% endif %}
+        {% if way == 'all' %}<th class="c">CBT<br><small>/{{ '%g'|format(s.max_cbt or 0) }}</small></th>{% endif %}
+        <th class="c">PBT{% if way == 'all' %}<br><small>/{{ '%g'|format(s.max_pbt or 0) }}</small>{% endif %}</th>
+        {% if show_att %}<th class="c">ATT</th>{% endif %}
+        {% if way != 'all' %}<th class="c ty-calc">CA</th>{% if not show_test %}<th class="c ty-calc">TEST</th>{% endif %}<th class="c ty-calc">CBT</th>{% endif %}
+        <th class="c">Total</th><th class="c" title="Remove this student">✕</th></tr></thead>
+      <tbody id="ty-body">
+      {% macro v(x) %}{{ x|n if x is not none else '' }}{% endmacro %}
+      {% for r in rows %}{% set i = loop.index0 %}
+        <tr class="{{ 'rerun' if r.matric in reruns }}"{% for k in ('ca', 'test', 'cbt') %}{% if r.mode == 'formula' and r[k ~ '_ov'] is not none %} data-{{ k }}-ov="{{ r[k ~ '_ov'] }}"{% endif %}{% endfor %}><td class="c">{{ loop.index }}</td>
+          <td><input type="hidden" name="matric_{{ i }}" value="{{ r.matric }}">{{ r.matric }}{% if r.matric in reruns %}<span class="tag rr">RERUN</span>{% endif %}</td>
+          <td><input name="name_{{ i }}" value="{{ r.name }}" class="ty-name"></td>
+          {% if way == 'all' %}
+            <td><input name="ca_{{ i }}" value="{{ v(typed_in(r, 'ca')) }}" inputmode="decimal" class="ty-in"></td>
+            <td><input name="test_{{ i }}" value="{{ v(typed_in(r, 'test')) }}" inputmode="decimal" class="ty-in"></td>
+            <td><input name="cbt_{{ i }}" value="{{ v(typed_in(r, 'cbt')) }}" inputmode="decimal" class="ty-in"></td>
+            <td><input name="pbt_{{ i }}" value="{{ v(typed_in(r, 'pbt')) }}" inputmode="decimal" class="ty-in"></td>
+          {% else %}
+            {% if show_test %}<td><input name="test_{{ i }}" value="{{ v(r.test_raw if r.mode == 'formula' else (typed_in(r, 'test'))) }}" inputmode="decimal" class="ty-in"></td>{% endif %}
+            <td><input name="pbt_{{ i }}" value="{{ v(r.pbt_raw if r.mode == 'formula' else (typed_in(r, 'pbt'))) }}" inputmode="decimal" class="ty-in ty-pbt"></td>
+          {% endif %}
+          {% if show_att %}<td><input name="att_{{ i }}" value="{{ v(r.att) }}" inputmode="decimal" class="ty-in"></td>{% endif %}
+          {% if way != 'all' %}<td class="num ty-calc ty-v-ca">{{ v(r.ca) }}</td>{% if not show_test %}<td class="num ty-calc ty-v-test">{{ v(r.test) }}</td>{% endif %}<td class="num ty-calc ty-v-cbt">{{ v(r.cbt) }}</td>{% endif %}
+          <td class="num ty-tot"><b>{{ r.total if r.total is not none else '' }}</b></td>
+          <td class="c"><input type="checkbox" name="del_{{ i }}" title="Remove this student"></td></tr>
+      {% endfor %}
+      {% for k in range(3) %}{% set i = rows|length + k %}
+        <tr class="ty-new"><td class="c">＋</td><td><input name="matric_{{ i }}" placeholder="Matric No." class="ty-mat"></td><td><input name="name_{{ i }}" placeholder="Student name" class="ty-name"></td>
+          {% if way == 'all' %}{% for c in ('ca', 'test', 'cbt', 'pbt') %}<td><input name="{{ c }}_{{ i }}" inputmode="decimal" class="ty-in"></td>{% endfor %}
+          {% else %}{% if show_test %}<td><input name="test_{{ i }}" inputmode="decimal" class="ty-in"></td>{% endif %}<td><input name="pbt_{{ i }}" inputmode="decimal" class="ty-in ty-pbt"></td>{% endif %}
+          {% if show_att %}<td><input name="att_{{ i }}" inputmode="decimal" class="ty-in"></td>{% endif %}
+          {% if way != 'all' %}<td class="num ty-calc ty-v-ca"></td>{% if not show_test %}<td class="num ty-calc ty-v-test"></td>{% endif %}<td class="num ty-calc ty-v-cbt"></td>{% endif %}
+          <td class="num ty-tot"></td><td></td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    <div class="row ty-bar">
+      <button type="button" class="btn small ghost" id="ty-add">＋ Add a student</button>
+      <span class="spacer"></span>
+      <button class="btn green">💾 Save</button>
+      <button class="btn gold" name="next" value="formula">Save, then Step 2: Formula →</button>
+    </div>
+    <p class="muted" style="font-size:.82rem;margin:.3rem 0 0">An empty PBT box = absent (no total) until you type it. Press <b>Enter</b> to go down the column. Tick ✕ to take a student off this sheet. {% if way == 'pbt' %}CA / TEST / CBT and the Total show as soon as you type the PBT (Tab 2 percentages and any adjustment already in). Step 2 changes the percentages; in Step 3 you can still change a mark.{% else %}A CA / TEST / CBT box left empty is worked out from the PBT with the Tab 2 percentages (the blue number); a mark you type stays.{% endif %}</p>
+  </form>
+  {% if has_direct and way == 'pbt' %}<p class="muted" style="font-size:.85rem">Some students have typed or imported CA / CBT: saving in “PBT only” makes the formula work them out from the PBT.</p>{% endif %}
+  {% endif %}
+
+{# ============================== TAB 2: FORMULA ============================== #}
+{% elif tab == 'formula' %}
+  {% include '_proj_type.html' %}
+  {% if is_proj %}{% include '_proj_formula.html' %}{% else %}
+  <form method="post" action="{{ url_for('sheet_formula', sheet_id=s.id) }}" id="fform">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset {{ 'disabled' if not editable }} style="border:0;padding:0;margin:0">
+  <div class="sec-line">Course Information {% if editable %}<a href="{{ url_for('sheet_details', sheet_id=s.id) }}" class="btn ghost small" style="margin-left:.5rem">Edit</a>{% endif %}</div>
+  <div class="form-grid info-grid">
+    <div><label>Institution</label><div class="ro">{{ s.institution or inst }}</div></div>
+    <div><label>Department</label><div class="ro">{{ s.department or dept }}</div></div>
+    <div><label>Programme / Level</label><div class="ro">{{ s.level }}{% if s.programme %} ({{ s.programme }}){% endif %}</div></div>
+    <div><label>Session</label><div class="ro">{{ s.session }}</div></div>
+    <div><label>Course Code</label><div class="ro">{{ s.course_code }}</div></div>
+    <div><label>Course Title</label><div class="ro">{{ s.course_title or '—' }}</div></div>
+    <div><label>Semester</label><div class="ro">{{ s.semester|upper }} SEMESTER</div></div>
+    <div><label>Units</label><div class="ro">{{ s.units }}</div></div>
+  </div>
+
+  <div class="box-blue mono" style="margin-top:1rem">FORMULA:
+
+   CA          =  ( PBT  /  PBT % )  x  CA %           [round-up applied]
+   TEST        =  ( PBT  /  PBT % )  x  TEST %         [round-up applied]{% if cfg.sep_test %}  — using separate TEST column{% endif %}
+   CBT         =  ( PBT  /  PBT % )  x  CBT %          [round-up applied]
+   PRACTICAL   =  ( PBT  /  PBT % )  x  PRACTICAL %    [round-up, optional]
+   PBT         =  PBT  (exact raw value)               [round-up applied]
+   ATT  GATE   =  gate only — not added to Total
+                  ATT% &gt;= threshold → show Total &amp; Grade
+                  ATT% &lt;  threshold → show 'No ATT'
+
+NBTE GRADE SCALE (ND &amp; HND):
+   75+→A(4.00)  70-74→AB(3.50)  65-69→B(3.25)  60-64→BC(3.00)
+   55-59→C(2.75)  50-54→CD(2.50)  45-49→D(2.25)  40-44→E(2.00)  &lt;40→F(0.00)
+TOTAL = CA + TEST + CBT [+ PRACTICAL] + PBT     [round-up applied, maximum <span id="capshow">{{ cfg.total_cap|n }}</span>]
+Round-up: last digit 4 or 9  ->  +1   (e.g. 14->15, 19->20, 29->30, 34->35){% if not round_up %}   — currently OFF in Settings{% endif %}</div>
+
+  <div class="box-amber row" style="margin-top:1rem">
+    <b style="color:#7a4b00">PBT PERCENTAGE &nbsp;(denominator):</b>
+    <input type="number" name="pbt_denom" step="any" min="1" value="{{ cfg.pbt_denom|n }}" class="big-num" data-p>
+    <small style="font-style:italic">(usually 100 — the max marks the exam is marked out of)</small>
+  </div>
+
+  <div class="sec-line">Percentage Settings &nbsp;(CA, TEST, CBT, PBT — all adjustable)</div>
+  <div class="table-wrap"><table class="pct">
+    <thead><tr><th>Column</th><th class="c">Percentage (%)</th><th class="c">Max limit<br><small style="color:#fff;font-weight:600">0 = no limit</small></th><th class="c">Preview (from loaded PBT{% if max_pbt %} = {{ max_pbt|n }}{% endif %})</th></tr></thead>
+    <tbody>
+      <tr><td><b>CA</b></td><td class="c"><input type="number" step="any" min="0" name="ca_pct" value="{{ cfg.ca_pct|n }}" data-p></td><td class="c"><input type="number" step="any" min="0" name="ca_max" value="{{ cfg.ca_max|n }}" class="maxin" data-p></td><td class="c" id="pv_ca"></td></tr>
+      <tr><td><b>TEST</b><br><label class="check" style="font-weight:600;font-size:.82rem;margin:.2rem 0 0"><input type="checkbox" name="sep_test" {{ 'checked' if cfg.sep_test }} data-p> Use separate TEST column from file</label></td>
+          <td class="c"><input type="number" step="any" min="0" name="test_pct" value="{{ cfg.test_pct|n }}" data-p></td><td class="c"><input type="number" step="any" min="0" name="test_max" value="{{ cfg.test_max|n }}" class="maxin" data-p></td><td class="c" id="pv_test"></td></tr>
+      <tr><td><b>CBT</b></td><td class="c"><input type="number" step="any" min="0" name="cbt_pct" value="{{ cfg.cbt_pct|n }}" data-p></td><td class="c"><input type="number" step="any" min="0" name="cbt_max" value="{{ cfg.cbt_max|n }}" class="maxin" data-p></td><td class="c" id="pv_cbt"></td></tr>
+      <tr><td><b>PRACTICAL</b><br><label class="check" style="font-weight:600;font-size:.82rem;margin:.2rem 0 0"><input type="checkbox" name="use_prac" {{ 'checked' if cfg.use_prac }} data-p> Enable practical</label></td>
+          <td class="c"><input type="number" step="any" min="0" name="prac_pct" value="{{ cfg.prac_pct|n }}" data-p></td><td class="c"><input type="number" step="any" min="0" name="prac_max" value="{{ cfg.prac_max|n }}" class="maxin" data-p></td><td class="c" id="pv_prac"></td></tr>
+      <tr><td><b>PBT</b> <small class="muted">(exact raw value)</small></td><td class="c muted">raw</td><td class="c muted">—</td><td class="c" id="pv_pbt"></td></tr>
+      <tr class="tot-row"><td><b>TOTAL</b> <small class="muted">maximum</small></td><td class="c"><input type="number" step="1" min="1" max="100" name="total_cap" value="{{ cfg.total_cap|n }}" data-p></td><td class="c muted">—</td><td class="c" id="pv_total"></td></tr>
+    </tbody>
+  </table></div>
+
+  <p class="muted" style="font-size:.85rem;margin:.4rem 0 0">💾 These percentages, max limits, Total maximum and attendance settings are saved with this sheet and remembered as <b>your starting values for every new result sheet</b>.</p>
+  <p class="muted" style="font-size:.85rem;margin:.4rem 0 0">Max limit: no CA / TEST / CBT / PRACT mark can go above it — whether it comes from the formula, an imported score sheet, the TEST column, typing in Tab 3 or the Tab 3 adjustment. 0 = no limit.</p>
+  <div class="sec-line">Attendance</div>
+  <div class="box-green">
+    <label class="check"><input type="checkbox" name="use_att" id="use_att" {{ 'checked' if cfg.use_att }}> Enable Attendance</label>
+    <div id="attbox" style="{{ '' if cfg.use_att else 'display:none' }}">
+      <div class="row" style="margin-bottom:.5rem">
+        <b>Method:</b>
+        <label class="check" style="margin:0"><input type="radio" name="att_mode" value="all" {{ 'checked' if cfg.att_mode!='column' }}> (A) One mark for ALL students:</label>
+        <input type="number" name="att_fixed" step="any" min="0" max="100" value="{{ cfg.att_fixed|n }}" style="width:5.5rem"> %
+        <label class="check" style="margin:0"><input type="radio" name="att_mode" value="column" {{ 'checked' if cfg.att_mode=='column' }}> (B) Column in the file (per student)</label>
+      </div>
+      <div class="row">
+        <b>Gate:</b>
+        <label class="check" style="margin:0"><input type="radio" name="gate_on" value="" {{ 'checked' if not cfg.gate_on }}> OFF — show ATT%, Total &amp; Grade always</label>
+        <label class="check" style="margin:0"><input type="radio" name="gate_on" value="1" {{ 'checked' if cfg.gate_on }}> ON — below threshold shows 'No ATT'</label>
+      </div>
+      <div class="row" style="margin-top:.5rem">
+        <b>Threshold:</b> <input type="number" name="att_threshold" step="5" min="0" max="100" value="{{ cfg.att_threshold|n }}" style="width:5.5rem"> %
+        <small class="muted">ATT is never added to the Total — it only decides whether Total &amp; Grade show.</small>
+      </div>
+    </div>
+  </div>
+  </fieldset>
+
+  {% if editable %}
+  <div class="row" style="margin-top:1rem">
+    <button class="btn green big">Compute &amp; show Results →</button>
+    <span class="muted" id="prevnote"></span>
+  </div>
+  {% endif %}
+  </form>
+
+  {% endif %}
+{# ============================== TAB 3: RESULTS ============================== #}
+{% else %}
+  {% if missing_test and editable %}<div class="flash warn">Separate TEST column is on, but {{ missing_test }} student(s) have no TEST score, so their TEST counts as 0. Type their TEST in the TEST box, or turn off "Use separate TEST column" in Step 2 to calculate TEST from PBT.</div>{% endif %}
+  <div class="grid g4" style="margin-bottom:1rem">
+    <div class="stat"><b>{{ stats.count }}{% if stats.reruns %}<small style="font-size:.9rem"> +{{ stats.reruns }} rerun</small>{% endif %}</b><span>Students{% if stats.reruns %} (reruns counted separately){% endif %}</span></div>
+    <div class="stat"><b>{{ stats.passed }}</b><span>Passed</span></div>
+    <div class="stat red"><b>{{ stats.failed }}{% if stats.no_att %}<small style="font-size:.9rem">+{{ stats.no_att }}att</small>{% endif %}</b><span>Failed{% if stats.no_att %} + No ATT{% endif %}</span></div>
+    <div class="stat gold"><b>{{ stats.rate }}%</b><span>Pass rate · avg {{ stats.avg }}</span></div>
+  </div>
+  {% if s.status == 'APPROVED' and parts_missing(s.id) %}
+  <div class="flash warn">⚠ <b>Totals only.</b> This result was sent before the complete-results rule: {{ parts_missing(s.id) }} student(s) have a total but no CA, TEST, CBT, PBT.
+    {% if is_owner %}The HOD needs the complete result — press <b>✏ Correct and resend</b> above, fill the empty boxes and send it again (it replaces this one).{% else %}The lecturer has been asked to send the complete result; until then the total and grade here stand.{% endif %}</div>
+  {% endif %}
+  {% if not is_owner and me.role in ('hod', 'examiner', 'admin') and s.status == 'APPROVED' %}
+  <div class="rel-line">{% if s.released_at %}<span class="pill APPROVED">🔓 Released to students</span> <small class="muted">by {{ s.released_by }} · {{ (s.released_at or '')[:16] }}</small>{% else %}<span class="pill DRAFT">🔒 Not released to students yet</span>{% endif %}
+    {% if can_release() %}<form method="post" action="{{ url_for('results_release') }}" style="display:inline" class="no-draft"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="sheet" value="{{ s.id }}"><input type="hidden" name="back" value="{{ url_for('sheet_view', sheet_id=s.id, tab='results') }}">
+      {% if s.released_at %}<button class="btn small ghost" name="act" value="hold" onclick="return confirm('Hold back this result? The students will no longer see it.')">🔒 Hold back</button>
+      {% else %}<button class="btn small gold" name="act" value="release">🔓 Release to students</button>{% endif %}</form>{% endif %}</div>
+  <style>.rel-line{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.2rem 0 .7rem}</style>
+  {% endif %}
+  {% if not is_owner and me.role in ('hod', 'examiner', 'admin') and s.status != 'DRAFT' %}
+  <div class="rv-export">
+    <div class="rv-box">
+      <b>📊 Matric + Total</b><small>Excel with Matric No and Total only</small>
+      <div><a class="btn small green-dk" href="{{ url_for('sheet_matric_total', sheet_id=s.id) }}">Excel</a></div>
+    </div>
+    <div class="rv-box">
+      <b>📄 Full result with HOD signature</b><small>CA · TEST · CBT · PBT · Total, lecturer's and HOD's signatures (no grade){% if not hod_has_sig %} · <span style="color:#b45309">the HOD has not uploaded a signature yet</span>{% endif %}</small>
+      <div><a class="btn small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='pdf') }}">PDF</a><a class="btn ghost small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='docx') }}">Word</a><a class="btn ghost small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='xlsx') }}">Excel</a><a class="btn ghost small" href="{{ url_for('sheet_print', sheet_id=s.id) }}" target="_blank">🖨 Print</a>{% if my_email() %}<form method="post" action="{{ url_for('sheet_email', sheet_id=s.id) }}" class="mail-me"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="pdf" value="1"><button class="btn ghost small" title="a PDF copy to {{ my_email() }}">📧 Email me</button><label class="small"><input type="checkbox" name="docx" value="1"> +Word</label><label class="small"><input type="checkbox" name="xlsx" value="1"> +Excel</label></form>{% else %}<a class="btn ghost small" href="{{ url_for('account') }}#email" title="add your email in My Account">📧 Email me</a>{% endif %}</div>
+    </div>
+    {% if s.orig_name %}<a class="btn ghost small" href="{{ url_for('sheet_original', sheet_id=s.id) }}" title="the lecturer's own file">📎 Original {{ s.orig_fmt }}</a>{% endif %}
+  </div>
+  {% else %}
+  {% if is_owner and not owner_sig %}<div class="flash warn">Your signature is not uploaded yet — it goes on your exports and is needed to send to the HOD. <a href="#sign-now">✍ Add it now</a> (box at the top).</div>{% endif %}
+  <div class="row" style="margin-bottom:.8rem">
+    <a class="btn green-dk small" href="{{ url_for('saved_work', **{'from': s.id}) }}">📂 Load Saved Work</a>
+    <a class="btn ghost small" href="{{ url_for('sheet_print', sheet_id=s.id) }}" target="_blank">🖨 Print view</a>
+    <a class="btn small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='pdf') }}">PDF</a>
+    <a class="btn ghost small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='docx') }}">Word</a>
+    <a class="btn ghost small" href="{{ url_for('sheet_export', sheet_id=s.id, ext='xlsx') }}">Excel</a>
+    <a class="btn ghost small" href="{{ url_for('sheet_matric_total', sheet_id=s.id) }}" title="Matric No + Total only">Matric + Total</a>
+    {% if my_email() %}<form method="post" action="{{ url_for('sheet_email', sheet_id=s.id) }}" class="mail-me"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="pdf" value="1"><button class="btn ghost small" title="a PDF copy to {{ my_email() }}">📧 Email me</button><label class="small"><input type="checkbox" name="docx" value="1"> +Word</label><label class="small"><input type="checkbox" name="xlsx" value="1"> +Excel</label></form>{% else %}<a class="btn ghost small" href="{{ url_for('account') }}#email" title="add your email in My Account">📧 Email me</a>{% endif %}
+    {% if s.orig_name %}<a class="btn ghost small" href="{{ url_for('sheet_original', sheet_id=s.id) }}" title="the lecturer's own file">📎 Original {{ s.orig_fmt }}</a>{% endif %}
+    {% if is_owner and s.status == 'DRAFT' %}
+    <form method="post" action="{{ url_for('sheet_delete', sheet_id=s.id) }}" onsubmit="return confirm('Delete this whole sheet and all its scores?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn red small">Delete sheet</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if editable and is_proj %}
+  {% include '_proj_results.html' %}
+  {% elif editable %}
+  {% set adj_on = cfg.adj_ca or cfg.adj_test or cfg.adj_cbt or cfg.adj_prac or cfg.adj_total %}
+  <form method="post" action="{{ url_for('sheet_adjust', sheet_id=s.id) }}" class="adjust-box">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row" style="justify-content:space-between">
+      <b>➕ Adjust marks for ALL students</b>
+      {% if adj_on %}<span class="pill APPROVED">Now applied: {% for k in ['ca','test','cbt','prac','total'] %}{% if cfg['adj_' ~ k] %}{{ '+' if cfg['adj_' ~ k] > 0 }}{{ cfg['adj_' ~ k]|n }} {{ k|upper }} {% endif %}{% endfor %}</span>{% else %}<span class="muted" style="font-size:.85rem">Nothing applied</span>{% endif %}
+    </div>
+    <div class="row" style="margin-top:.5rem">
+      {% for k, lbl in [('ca','CA'), ('test','TEST'), ('cbt','CBT')] + ([('prac','PRACT')] if cfg.use_prac else []) %}
+      <label class="adj-f">+{{ lbl }} <input type="number" step="any" name="adj_{{ k }}" value="{{ cfg['adj_' ~ k]|n or 0 }}">{% if cfg[k ~ '_max'] %}<small class="muted">limit {{ cfg[k ~ '_max']|n }}</small>{% endif %}</label>
+      {% endfor %}
+      <label class="adj-f adj-total">+TOTAL <input type="number" step="any" name="adj_total" value="{{ cfg.adj_total|n or 0 }}"><small class="muted">max {{ cfg.total_cap|n }}</small></label>
+      <button class="btn green small" name="action" value="apply">Apply to all</button>
+      <button class="btn ghost small" name="action" value="reset" formnovalidate>Reset to 0</button>
+    </div>
+    <small class="muted">CA/TEST/CBT marks are added to every student (formula and score-sheet rows), then held under the Tab 2 max limits. +TOTAL is added straight to every Total (round-up rule applies, never above the Total maximum). Total and Grade update. It stays with this sheet until you reset it.</small>
+  </form>
+
+  <form method="post" action="{{ url_for('sheet_save', sheet_id=s.id) }}" id="entry-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="n" id="n" value="{{ rows|length }}">
+    <div class="card" style="padding:.75rem">
+      <div class="card-head" style="margin-bottom:.5rem"><h2>Results Table</h2><div class="spacer"></div>
+        <input type="text" id="filter" placeholder="Find matric or name…" style="max-width:220px"></div>
+      <p class="muted" style="margin:0 0 .5rem;font-size:.85rem">Type a <b>CA, TEST or CBT</b> mark to change it for that student (leave the box empty to use the formula — the grey number is the mark the student gets). <b>PBT is locked</b> — it comes from the imported file. Max limits and the adjustment above still apply; the blue number under a box is the final mark. Students marked <span class="tag rr">RERUN</span> go into the RERUNNERS section of the exports.</p>
+      <p class="swipe-hint">◀ Swipe the table sideways for CA / TEST / CBT / PBT ▶</p>
+      <div class="table-wrap"><table class="entry" id="grid">
+        <thead><tr>
+          <th class="c">#</th><th>Matric No</th><th>Name</th>
+          {% if show_att_col %}<th class="c">ATT %</th>{% endif %}
+          <th class="c">CA</th><th class="c">TEST</th><th class="c">CBT</th>
+          {% if cfg.use_prac %}<th class="c">PRACT</th>{% endif %}
+          <th class="c">PBT<br><small style="color:#fff;font-weight:600">locked</small></th><th class="c">Total{% if cfg.adj_total %}<br><small style="color:#fff;font-weight:700">({{ "+" if cfg.adj_total > 0 }}{{ cfg.adj_total|n }})</small>{% endif %}</th><th class="c">Grade</th><th></th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}{% set i = loop.index0 %}
+          <tr data-mode="{{ r.mode }}" class="{{ 'rerun' if r.matric in reruns }}">
+            <td class="c sn">{{ loop.index }}</td>
+            <td><input class="mat" name="matric_{{ i }}" value="{{ r.matric }}"><input type="hidden" name="mode_{{ i }}" value="{{ r.mode }}">{% if r.matric in reruns %}<span class="tag rr">RERUN</span>{% endif %}</td>
+            <td><input class="nm" name="name_{{ i }}" value="{{ r.name }}"></td>
+            {% if show_att_col %}<td><input class="sc raw" inputmode="decimal" name="att_{{ i }}" value="{{ r.att|n }}"></td>{% endif %}
+            {% if r.mode == 'formula' %}
+              <td><input class="sc" inputmode="decimal" name="ca_{{ i }}" value="{{ r.ca_ov|n }}"><small class="af af-ca"></small></td>
+              <td><input class="sc" inputmode="decimal" name="test_{{ i }}" value="{{ r.test_ov|n }}"><small class="af af-test"></small></td>
+              <td><input class="sc" inputmode="decimal" name="cbt_{{ i }}" value="{{ r.cbt_ov|n }}"><small class="af af-cbt"></small></td>
+              {% if cfg.use_prac %}<td class="num v-prac"></td>{% endif %}
+              <td class="num pbt-lock"><span class="v-pbt"></span><input type="hidden" name="pbt_raw_{{ i }}" value="{{ r.pbt_raw|n }}"><input type="hidden" name="test_raw_{{ i }}" value="{{ r.test_raw|n }}"></td>
+            {% else %}
+              <td><input class="sc" inputmode="decimal" name="ca_{{ i }}" value="{{ (typed_in(r, 'ca'))|n }}"><small class="af af-ca"></small></td>
+              <td><input class="sc" inputmode="decimal" name="test_{{ i }}" value="{{ (typed_in(r, 'test'))|n }}"><small class="af af-test"></small></td>
+              <td><input class="sc" inputmode="decimal" name="cbt_{{ i }}" value="{{ (typed_in(r, 'cbt'))|n }}"><small class="af af-cbt"></small></td>
+              {% if cfg.use_prac %}<td></td>{% endif %}
+              <td><input class="sc" inputmode="decimal" name="pbt_{{ i }}" value="{{ (typed_in(r, 'pbt'))|n }}"><input type="hidden" name="total_given_{{ i }}" value="{{ r.total_given|n }}"></td>
+            {% endif %}
+            <td class="tot"></td><td class="c gr"></td>
+            <td><button type="button" class="btn red small del" title="Remove row">✕</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    <div class="sticky-bar row">
+      <button type="button" class="btn ghost" id="add1">+ Add student</button>
+      <div style="flex:1"></div>
+      <span class="muted" id="dirty" style="display:none">Unsaved changes</span>
+      <button class="btn green" type="submit">Save &amp; recompute</button>
+    </div>
+  </form>
+  {% endif %}
+  {% if editable %}
+
+
+  <details class="card supp-box" {{ 'open' if request.args.get('supp') }}>
+    <summary>➕ <b>Add students (supplementary)</b> — late or missing students, from a list or typed</summary>
+    <form method="post" action="{{ url_for('sheet_supplementary', sheet_id=s.id) }}" enctype="multipart/form-data" class="grid g2" style="margin-top:.6rem">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ tab }}">
+      <div class="field"><label>Upload a list (Excel, CSV, Word or PDF)</label><input type="file" name="file" accept=".xlsx,.xls,.csv,.docx,.pdf"></div>
+      <div class="field"><label>…or type one student per line: MATRIC  NAME</label><textarea name="text" rows="2" placeholder="25HCE091 ADEBAYO Kunle&#10;25HCE092 OLADIPO Sade"></textarea></div>
+      <div class="row" style="grid-column:1/-1;gap:.6rem"><button class="btn green small">Add to this sheet</button>
+        <small class="muted">New students are added (ABS until scored); a changed name is updated; nobody appears twice.</small></div>
+    </form></details>
+  <form method="post" action="{{ url_for('sheet_submit', sheet_id=s.id) }}" class="card" style="margin-top:1rem"
+        onsubmit="if(window.__dirty){alert('Save your changes first.');return false;} return confirm('Send this result to the HOD? It is final once sent and the students will see it. If you sent this course before, this one replaces it.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2>Finished?</h2>
+    <p class="muted" style="margin-top:0">Sending gives the HOD, Examiner and Admin your result, signed with your signature. It is final — no approval is needed. The students see it when the HOD or Admin releases it. Sending the same course again replaces the earlier one.</p>
+    {% if incomplete %}<div class="flash error" style="margin:.4rem 0">✋ <b>Not ready to send.</b> The HOD must get everything — CA, TEST, CBT, PBT and Total. {{ incomplete|length }} student(s) still have empty boxes:
+      {% for m, c in incomplete[:10] %}<b>{{ m }}</b> ({{ c|join(', ') }}){{ '; ' if not loop.last }}{% endfor %}{{ ' …' if incomplete|length > 10 }}.
+      Fill them in Tab 1 (Type everything) or import the full score sheet. A student who did not write the exam can stay empty (ABS).</div>{% endif %}
+    <button class="btn" {{ 'disabled title="Fill the empty boxes first"' if incomplete }}>📤 Send to HOD</button>
+  </form>
+
+  {% elif is_proj %}
+  {% include '_proj_view.html' %}
+  {% else %}
+  <div class="card" style="padding:.75rem">
+    <div class="card-head" style="margin-bottom:.5rem"><h2>Results Table</h2><div class="spacer"></div>
+      <input type="text" id="filter" placeholder="Find matric or name…" style="max-width:220px"></div>
+    <div class="table-wrap"><table id="grid">
+      <thead><tr><th class="c">#</th><th>Matric No</th><th>Name</th><th class="c">PBT raw</th>
+        {% if cfg.use_att %}<th class="c">ATT %</th>{% endif %}
+        <th class="c">CA</th><th class="c">TEST</th><th class="c">CBT</th>{% if cfg.use_prac %}<th class="c">PRACT</th>{% endif %}
+        <th class="c">PBT</th><th class="c">Total{% if cfg.adj_total %}<br><small style="color:#fff;font-weight:700">({{ "+" if cfg.adj_total > 0 }}{{ cfg.adj_total|n }})</small>{% endif %}</th><th class="c">Grade</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="{{ 'rerun' if r.matric in reruns }}"><td class="c">{{ loop.index }}</td><td>{{ r.matric }}{% if r.matric in reruns %}<span class="tag rr">RERUN</span>{% endif %}</td><td>{{ r.name }}</td>
+        <td class="num">{{ r.pbt_raw|n if r.mode=='formula' else '—' }}</td>
+        {% if cfg.use_att %}<td class="num">{{ (r.att if cfg.att_mode=='column' else cfg.att_fixed)|n }}</td>{% endif %}
+        <td class="num">{{ r.ca|sc }}</td><td class="num">{{ r.test|sc }}</td><td class="num">{{ r.cbt|sc }}</td>
+        {% if cfg.use_prac %}<td class="num">{{ r.prac|sc }}</td>{% endif %}
+        <td class="num">{{ r.pbt|sc }}</td>
+        <td class="num"><b>{{ 'No ATT' if r.no_att else (r.total if r.total is not none else '') }}</b></td>
+        <td class="c {{ 'grade-F' if r.grade=='F' }} {{ 'noatt' if r.no_att }}">{{ r.grade if r.no_att or r.total is not none else 'ABS' }}</td></tr>
+      {% else %}<tr><td colspan="12" class="muted">No students on this sheet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% endif %}
+  {# v3.7: the signatures, exactly as on the printout #}
+  {% if rows %}<div class="rs-sign">
+    {# v5.3: each signature stands exactly on top of its date #}
+    <div class="rs-sig {{ 'miss' if not sign.lec_sig }}">{% if not sign.lec_sig %}<span class="rs-none">✖ No signature</span>{% endif %}
+      <b>Lecturer’s Sign/Date: <span class="on-date">{% if sign.lec_sig %}<img src="{{ url_for('sheet_lec_sig', sheet_id=s.id) }}?v={{ range(1, 99999)|random }}" alt="Lecturer's signature">{% endif %}{{ sign.lec_date or dots_l }}</span></b><small>{{ s.owner_name }}</small></div>
+    <div class="rs-sig"><b>HOD’s Sign/Date: <span class="on-date">{% if sign.hod_sig %}<img src="{{ url_for('signature', user_id=sign.hod_id) }}" alt="HOD's signature">{% endif %}{{ sign.hod_date or dots_h }}</span></b>{% if sign.hod_name %}<small>{{ sign.hod_name }}</small>{% endif %}</div>
+  </div>
+  {% if not sign.lec_sig %}<div class="flash error" style="margin-top:.6rem">✍ {% if is_owner %}Your signature is missing — it must be on every result. <a href="#sign-now">✍ Add it now</a> (sign on the screen or upload a picture); it shows here and on every printout at once.{% else %}{{ s.owner_name }} has not uploaded a signature — the printout has no lecturer signature. Ask the lecturer to upload it under My account.{% endif %}</div>{% endif %}
+  {% endif %}
+{% endif %}
+</div>
+{% if (thread or can_post) and not personal %}
+<section class="cmts card" id="comments">
+  <div class="card-head" style="margin-bottom:.4rem"><h2 style="margin:0">💬 Comments</h2>
+    <small class="muted">{% if can_post and is_owner %}between you and the HOD / Admin{% elif can_post %}to {{ s.owner_name }}{% else %}read only — between {{ s.owner_name }} and the HOD / Admin{% endif %}</small></div>
+  {% if not thread %}<p class="muted" style="margin:.2rem 0 .6rem">No comments yet.</p>{% endif %}
+  <div class="cm-list">
+  {% for c in thread %}
+    {% if c.first_new %}<div class="cm-newline"><span>{{ thread|selectattr('is_new')|list|length }} new message(s)</span></div>{% endif %}
+    <div class="cm {{ 'mine' if c.user_id == me.id else '' }} k-{{ c.kind }} {{ 'is-new' if c.is_new }} {{ 'gone' if c.deleted_at }}" id="cm{{ c.id }}">
+      <div class="cm-head"><span class="cm-av">{{ (c.full_name or '?')[:1]|upper }}</span><b>{{ c.full_name or 'Former user' }}</b>
+        <small>{% if c.user_id == s.owner_id %}{{ 'lecturer' if c.role == 'lecturer' else ROLES.get(c.role, '') ~ ' (own result)' }}{% else %}{{ ROLES.get(c.role, '') }}{% endif %} · {{ c.created_at|nicedate }}</small>
+        {% if c.is_new %}<span class="cm-tag nw">● New</span>{% endif %}
+        {% if not c.deleted_at %}{% if c.kind == 'return' %}<span class="cm-tag ret">Returned for correction</span>{% elif c.kind == 'approve' %}<span class="cm-tag ok">Approved</span>{% elif c.kind == 'pullback' %}<span class="cm-tag pb">Pulled back</span>{% endif %}{% endif %}
+        {% if c.user_id == me.id and not c.deleted_at %}<span class="cm-acts"><button type="button" class="cm-ab" onclick="cmEdit({{ c.id }})" title="Edit">✎</button>
+          <form method="post" action="{{ url_for('comment_delete', cid=c.id) }}" onsubmit="return confirm('Delete this message? Everyone will see “This message was deleted”.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="{{ tab }}"><button class="cm-ab del" title="Delete">🗑</button></form></span>{% endif %}</div>
+      {% if c.deleted_at %}<div class="cm-body cm-del">🚫 This message was deleted <small>· {{ c.deleted_at|nicedate }}</small></div>
+      {% else %}<div class="cm-body" id="cmb{{ c.id }}">{{ c.body }}</div>
+        {% if c.user_id == me.id %}<form method="post" action="{{ url_for('comment_edit', cid=c.id) }}" class="cm-editf" id="cme{{ c.id }}" hidden>
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="{{ tab }}">
+          <textarea name="body" rows="2" required>{{ c.body }}</textarea>
+          <div class="row" style="gap:.35rem;justify-content:flex-end"><button type="button" class="btn small ghost" onclick="cmEdit({{ c.id }})">Cancel</button><button class="btn small green">Save</button></div></form>{% endif %}
+      {% endif %}
+      <div class="cm-foot">{% if c.edited_at and not c.deleted_at %}<span class="cm-ed" title="edited {{ c.edited_at|nicedate }}">✎ edited</span>{% endif %}
+        {% if c.user_id == me.id and not c.deleted_at %}{% if c.seen_by %}<span class="cm-tick seen" title="Seen by {{ c.seen_by|join(', ') }}">✓✓ Seen</span>{% else %}<span class="cm-tick" title="Sent — not read yet">✓ Sent</span>{% endif %}{% endif %}</div>
+    </div>
+  {% endfor %}
+  </div>
+  {% if can_post %}
+  <form method="post" action="{{ url_for('sheet_comment', sheet_id=s.id) }}" class="cm-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="tab" value="{{ tab }}">
+    <textarea name="body" rows="2" required placeholder="{{ 'Reply to the HOD / Admin…' if is_owner else 'Write to ' ~ s.owner_name ~ ' about this result…' }}"></textarea>
+    <button class="btn green">{{ 'Send reply' if is_owner else 'Send comment' }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>function cmEdit(id){ var f=document.getElementById('cme'+id), b=document.getElementById('cmb'+id); if(!f) return; f.hidden=!f.hidden; b.hidden=!f.hidden; if(!f.hidden){ var t=f.querySelector('textarea'); t.focus(); t.setSelectionRange(t.value.length,t.value.length);} }
+(function(){ var n=document.querySelector('.cm-newline'); if(n && !location.hash) setTimeout(function(){ n.scrollIntoView({behavior:'smooth',block:'center'}); },350); })();</script>
+
+<script>
+var CFG={{ (cfg if is_owner else {})|tojson }}, ROUND={{ 'true' if round_up else 'false' }}, MAXPBT={{ max_pbt or 0 }};
+var SCALE={{ scale|map('list')|list|tojson }};
+function num(v){ v=String(v==null?'':v).trim().replace(',','.'); if(v==='')return null; var x=parseFloat(v); return isNaN(x)?null:x; }
+function ru(v){ if(v===null)return null; var t=Math.floor(v+0.5); if(ROUND&&(t%10===4||t%10===9))t+=1; return t; }
+function grade(t){ for(var i=0;i<SCALE.length;i++){ if(t>=SCALE[i][0]) return SCALE[i][1]; } return 'F'; }
+function limitAdjust(o,c,zero){
+  var changed=false;
+  ['ca','test','cbt','prac'].forEach(function(k){
+    if((o[k]===null||o[k]===undefined)&&zero&&(+c['adj_'+k]||0)&&(k!=='prac'||c.use_prac)) o[k]=0;
+    if(o[k]===null||o[k]===undefined) return;
+    var v=o[k]+(+c['adj_'+k]||0), mx=+c[k+'_max']||0;
+    if(mx>0) v=Math.min(v,mx); v=Math.max(0,v);
+    if(v!==o[k]) changed=true; o[k]=Math.round(v*100)/100;
+  });
+  return changed;
+}
+function compute(src,c){
+  var o={ca:null,test:null,cbt:null,prac:null,pbt:null,total:null,noatt:false};
+  if(src.mode==='direct'&&src.pbt===null&&src.total_given===null){
+    /* v5.3: PBT empty = did not write the exam: every box empty, no adjustment, ABS */
+  } else if(src.mode==='direct'){
+    o.ca=src.ca;o.test=src.test;o.cbt=src.cbt;o.pbt=src.pbt;
+    if(c.formula_fill&&o.pbt!==null){ /* 3.0 Nov: empty boxes worked out with the Tab 2 percentages */
+      var fd=o.pbt/Math.max(c.pbt_denom||100,1);
+      if(o.ca===null) o.ca=ru(fd*c.ca_pct);
+      if(o.test===null&&!c.sep_test) o.test=ru(fd*c.test_pct);
+      if(o.cbt===null) o.cbt=ru(fd*c.cbt_pct);
+      if(c.use_prac) o.prac=ru(fd*c.prac_pct); }
+    var ch=limitAdjust(o,c,o.pbt!==null), p=[o.ca,o.test,o.cbt,o.prac,o.pbt];
+    if(src.total_given!==null&&!ch) o.total=Math.round(src.total_given);
+    else if(p.some(function(x){return x!==null;})) o.total=ru(p.reduce(function(a,x){return a+(x||0);},0));
+  } else if(src.pbt_raw!==null){
+    var f=src.pbt_raw/Math.max(c.pbt_denom||100,1);
+    o.ca=ru(f*c.ca_pct);
+    o.test=c.sep_test?(src.test_raw!==null?ru(src.test_raw):0):ru(f*c.test_pct);
+    o.cbt=ru(f*c.cbt_pct); if(c.use_prac) o.prac=ru(f*c.prac_pct); o.pbt=ru(src.pbt_raw);
+    ['ca','test','cbt'].forEach(function(k){ if(src[k+'_ov']!==null&&src[k+'_ov']!==undefined) o[k]=src[k+'_ov']; });
+    limitAdjust(o,c);
+    o.total=ru(o.ca+o.test+o.cbt+(o.prac||0)+o.pbt);
+  }
+  var bonus=+c.adj_total||0;
+  if(o.total!==null&&bonus) o.total=ru(o.total+bonus);
+  if(o.total!==null) o.total=Math.max(0,Math.min(Math.floor(c.total_cap||100),o.total,100));
+  if(c.use_att&&c.gate_on){ var a=c.att_mode==='all'?c.att_fixed:src.att; if(a!==null&&a<c.att_threshold) o.noatt=true; }
+  return o;
+}
+function fmt(v){ return v===null||v===undefined?'':(Math.round(v*100)/100); }
+
+/* ---- Tab 1: typing table (v3.6) ---- */
+(function () {
+  var body = document.getElementById('ty-body'); if (!body) return;
+  var n = document.getElementById('ty-n');
+  document.getElementById('ty-add').addEventListener('click', function () {
+    var last = body.querySelector('tr.ty-new:last-child'); var tr = last.cloneNode(true); var i = +n.value;
+    tr.querySelectorAll('input').forEach(function (x) { x.name = x.name.replace(/_\d+$/, '_' + i); x.value = ''; x.placeholder = x.placeholder && /^[0-9.]+$/.test(x.placeholder) ? '' : x.placeholder; });
+    tr.querySelectorAll('.ty-v-ca,.ty-v-test,.ty-v-cbt,.ty-tot').forEach(function (c) { c.textContent = ''; });
+    body.appendChild(tr); n.value = i + 1; tr.querySelector('input').focus();
+  });
+  /* 3.0 Nov: as soon as a PBT is typed, CA / TEST / CBT and the Total show at once (Tab 2 formula and the
+     adjustment already applied); nothing has to be applied again */
+  var way = document.querySelector('#ty-form input[name=way]').value;
+  function tv(tr, k) { var i = tr.querySelector('input[name^="' + k + '_"]'); return i ? num(i.value) : null; }
+  function tcalc(tr) {
+    var o, src;
+    if (way === 'all') {
+      src = {mode: 'direct', ca: tv(tr, 'ca'), test: tv(tr, 'test'), cbt: tv(tr, 'cbt'), pbt: tv(tr, 'pbt'), total_given: null, att: tv(tr, 'att')};
+      o = compute(src, CFG);
+      ['ca', 'test', 'cbt'].forEach(function (k) { var i = tr.querySelector('input[name^="' + k + '_"]');
+        if (i) i.placeholder = (num(i.value) === null && o[k] !== null) ? fmt(o[k]) : ''; });
+    } else {
+      src = {mode: 'formula', pbt_raw: tv(tr, 'pbt'), test_raw: tv(tr, 'test'), att: tv(tr, 'att'),
+             ca_ov: tr.dataset.caOv ? +tr.dataset.caOv : null, test_ov: tr.dataset.testOv ? +tr.dataset.testOv : null,
+             cbt_ov: tr.dataset.cbtOv ? +tr.dataset.cbtOv : null};
+      o = compute(src, CFG);
+      ['ca', 'test', 'cbt'].forEach(function (k) { var c = tr.querySelector('.ty-v-' + k); if (c) c.textContent = fmt(o[k]); });
+    }
+    var t = tr.querySelector('.ty-tot');
+    if (t) t.innerHTML = o.total === null ? '<span class="muted">ABS</span>' : (o.noatt ? 'No ATT' : '<b>' + o.total + '</b> <small class="muted">' + grade(o.total) + '</small>');
+  }
+  if (typeof CFG === 'object' && CFG && CFG.pbt_denom !== undefined) {
+    Array.prototype.forEach.call(body.rows, tcalc);
+    body.addEventListener('input', function (e) { var tr = e.target.closest('tr'); if (tr) tcalc(tr); });
+  }
+  var tyDirty = false, tyForm = document.getElementById('ty-form');
+  body.addEventListener('input', function () { tyDirty = true; });
+  tyForm.addEventListener('submit', function () { tyDirty = false; });
+  window.addEventListener('beforeunload', function (e) { if (tyDirty) { e.preventDefault(); e.returnValue = ''; } });
+  body.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    var td = e.target.closest('td'), col = Array.prototype.indexOf.call(td.parentNode.children, td);
+    var nx = td.parentNode.nextElementSibling;
+    while (nx) { var c = nx.children[col] && nx.children[col].querySelector('input:not([type=hidden]):not([type=checkbox])'); if (c) { c.focus(); c.select(); return; } nx = nx.nextElementSibling; }
+  });
+})();
+/* ---- Tab 1: separate TEST toggle ---- */
+(function(){ var cb=document.getElementById('sep_test'), box=document.getElementById('testcol');
+  if(cb&&box) cb.addEventListener('change',function(){ box.style.display=cb.checked?'':'none'; }); })();
+
+/* ---- Tab 2: live preview ---- */
+(function(){
+  var form=document.getElementById('fform'); if(!form) return;
+  var ua=document.getElementById('use_att'), ab=document.getElementById('attbox');
+  if(ua) ua.addEventListener('change',function(){ ab.style.display=ua.checked?'':'none'; });
+  function readCfg(){ var c=Object.assign({},CFG);
+    ['pbt_denom','ca_pct','test_pct','cbt_pct','prac_pct','total_cap','ca_max','test_max','cbt_max','prac_max'].forEach(function(k){ var v=num(form.elements[k].value); c[k]=v===null?0:v; });
+    c.sep_test=form.elements.sep_test.checked?1:0; c.use_prac=form.elements.use_prac.checked?1:0; c.use_att=0; c.adj_ca=c.adj_test=c.adj_cbt=c.adj_prac=c.adj_total=0; return c; }
+  function upd(){
+    var c=readCfg(), pb=MAXPBT||c.pbt_denom, o=compute({mode:'formula',pbt_raw:pb,test_raw:null},c);
+    var f=pb/Math.max(c.pbt_denom,1);
+    function line(k,pct){ var lim=c[k+'_max']>0&&ru(f*pct)>c[k+'_max']?' <small class="muted">(limit '+fmt(c[k+'_max'])+')</small>':'';
+      return '('+fmt(pb)+' / '+fmt(c.pbt_denom)+') × '+fmt(pct)+' = '+fmt(f*pct)+' → <b>'+o[k]+'</b>'+lim; }
+    document.getElementById('pv_ca').innerHTML=line('ca',c.ca_pct);
+    document.getElementById('pv_test').innerHTML=c.sep_test?'<span class="muted">from TEST column</span>':line('test',c.test_pct);
+    document.getElementById('pv_cbt').innerHTML=line('cbt',c.cbt_pct);
+    document.getElementById('pv_prac').innerHTML=c.use_prac?line('prac',c.prac_pct):'<span class="muted">off</span>';
+    document.getElementById('pv_pbt').innerHTML=fmt(pb)+' → <b>'+o.pbt+'</b>';
+    var raw=(o.ca+(c.sep_test?0:o.test)+o.cbt+(o.prac||0)+o.pbt);
+    document.getElementById('pv_total').innerHTML='<b>'+o.total+'</b> '+grade(o.total)+(raw>c.total_cap?' <small class="muted">(capped from '+ru(raw)+')</small>':'');
+    document.getElementById('capshow').textContent=fmt(c.total_cap);
+    var pn=document.getElementById('prevnote'); if(pn) pn.textContent=MAXPBT?'Preview uses the highest loaded PBT ('+fmt(MAXPBT)+').':'Preview uses a PBT of '+fmt(c.pbt_denom)+' (no students loaded yet).';
+  }
+  form.addEventListener('input',upd); form.addEventListener('change',upd); upd();
+})();
+
+/* ---- filter ---- */
+(function(){ var filter=document.getElementById('filter'); if(!filter) return;
+  filter.addEventListener('input',function(){ var q=filter.value.trim().toLowerCase();
+    document.querySelectorAll('#grid tbody tr').forEach(function(tr){
+      var t=Array.prototype.map.call(tr.querySelectorAll('input,td'),function(x){return (x.value||x.textContent||'')}).join(' ').toLowerCase();
+      tr.style.display=(!q||t.indexOf(q)>-1)?'':'none'; }); }); })();
+
+/* ---- Tab 3: editable grid ---- */
+(function(){
+  var form=document.getElementById('entry-form'); if(!form) return;
+  var tbody=document.querySelector('#grid tbody'), nInput=document.getElementById('n'), next=parseInt(nInput.value,10)||0;
+  var showAtt={{ 'true' if show_att_col else 'false' }};
+  window.__dirty=false;
+  function dirty(){ if(!window.__dirty){ window.__dirty=true; document.getElementById('dirty').style.display=''; } }
+  window.addEventListener('beforeunload',function(e){ if(window.__dirty){ e.preventDefault(); e.returnValue=''; } });
+  form.addEventListener('submit',function(){ window.__dirty=false; });
+  function val(tr,k){ var i=tr.querySelector('input[name^="'+k+'_"]'); return i?num(i.value):null; }
+  function calc(tr){
+    var src={mode:tr.dataset.mode,pbt_raw:val(tr,'pbt_raw'),test_raw:val(tr,'test_raw'),att:val(tr,'att'),
+             ca:val(tr,'ca'),test:val(tr,'test'),cbt:val(tr,'cbt'),pbt:val(tr,'pbt'),total_given:val(tr,'total_given')};
+    if(src.mode!=='direct'){ src.ca_ov=src.ca; src.test_ov=src.test; src.cbt_ov=src.cbt; }
+    var o=compute(src,CFG);
+    ['ca','test','cbt','prac','pbt'].forEach(function(k){ var c=tr.querySelector('.v-'+k); if(c) c.textContent=fmt(o[k]);
+      var af=tr.querySelector('.af-'+k), inp=tr.querySelector('input[name^="'+k+'_"]');
+      if(af&&inp){ var given=num(inp.value);
+        if(tr.dataset.mode!=='direct'||given===null){ inp.placeholder=o[k]===null?'':fmt(o[k]); }
+        af.textContent=(given!==null&&o[k]!==null&&o[k]!==given)?'→'+fmt(o[k]):''; } });
+    var tot=tr.querySelector('.tot'), gr=tr.querySelector('.gr');
+    if(o.total===null){ tot.textContent=''; gr.textContent='ABS'; gr.className='c gr'; }
+    else if(o.noatt){ tot.textContent='No ATT'; gr.textContent='No ATT'; gr.className='c gr noatt'; }
+    else { tot.textContent=o.total; var g=grade(o.total); gr.textContent=g; gr.className='c gr'+(g==='F'?' grade-F':''); }
+    tr.classList.toggle('row-noatt',o.noatt);
+  }
+  function renumber(){ Array.prototype.forEach.call(tbody.rows,function(tr,i){ tr.querySelector('.sn').textContent=i+1; }); }
+  /* 3.0 Nov: on a typed sheet (Type everything) a new student is a typed row too: CA / TEST / CBT / PBT boxes */
+  var typedSheet={{ 'true' if rows and not (rows|selectattr('mode', 'equalto', 'formula')|list) else 'false' }};
+  function addRow(){
+    var i=next++, md=typedSheet?'direct':'formula'; nInput.value=next; var tr=document.createElement('tr'); tr.dataset.mode=md;
+    var h='<td class="c sn"></td><td><input class="mat" name="matric_'+i+'"><input type="hidden" name="mode_'+i+'" value="'+md+'"></td>'+
+      '<td><input class="nm" name="name_'+i+'"></td>';
+    if(showAtt) h+='<td><input class="sc raw" inputmode="decimal" name="att_'+i+'"></td>';
+    ['ca','test','cbt'].forEach(function(k){ h+='<td><input class="sc" inputmode="decimal" name="'+k+'_'+i+'"><small class="af af-'+k+'"></small></td>'; });
+    if(CFG.use_prac) h+=typedSheet?'<td></td>':'<td class="num v-prac"></td>';
+    h+=(typedSheet?'<td><input class="sc" inputmode="decimal" name="pbt_'+i+'" placeholder="PBT"><input type="hidden" name="total_given_'+i+'"></td>'
+       :'<td><input class="sc raw" inputmode="decimal" name="pbt_raw_'+i+'" placeholder="PBT" title="New student: type the PBT score"><input type="hidden" name="test_raw_'+i+'"></td>')+
+       '<td class="tot"></td><td class="c gr"></td><td><button type="button" class="btn red small del" title="Remove row">✕</button></td>';
+    tr.innerHTML=h; tbody.appendChild(tr); renumber(); return tr;
+  }
+  Array.prototype.forEach.call(tbody.rows,calc);
+  document.getElementById('add1').onclick=function(){ addRow().querySelector('input').focus(); dirty(); };
+  tbody.addEventListener('click',function(e){ var b=e.target.closest('.del'); if(!b) return;
+    var tr=b.closest('tr'), m=tr.querySelector('.mat').value;
+    if(m && !confirm('Remove '+m+' from this sheet?')) return; tr.remove(); renumber(); dirty(); });
+  tbody.addEventListener('input',function(e){ var tr=e.target.closest('tr'); if(!tr) return;
+    if(tr.dataset.mode==='direct' && /^(ca|test|cbt|pbt)_/.test(e.target.name)){ var tg=tr.querySelector('input[name^="total_given_"]'); if(tg) tg.value=''; }
+    calc(tr); dirty(); });
+  tbody.addEventListener('paste',function(e){
+    var text=(e.clipboardData||window.clipboardData).getData('text');
+    if(!text||(text.indexOf('\t')<0&&text.indexOf('\n')<0)) return; e.preventDefault();
+    var lines=text.replace(/\r/g,'').split('\n'); if(lines[lines.length-1]==='') lines.pop();
+    var tr=e.target.closest('tr'), r0=Array.prototype.indexOf.call(tbody.rows,tr);
+    var ins0=Array.prototype.filter.call(tr.querySelectorAll('input'),function(x){return x.type!=='hidden';});
+    var c0=ins0.indexOf(e.target);
+    lines.forEach(function(line,li){ var row=tbody.rows[r0+li]||addRow();
+      var ins=Array.prototype.filter.call(row.querySelectorAll('input'),function(x){return x.type!=='hidden';});
+      line.split('\t').forEach(function(v,ci){ var inp=ins[c0+ci]; if(inp) inp.value=v.trim(); }); calc(row); });
+    dirty(); });
+  tbody.addEventListener('keydown',function(e){ if(e.key!=='Enter'||!e.target.matches('input')) return; e.preventDefault();
+    var tr=e.target.closest('tr'), name=e.target.name.replace(/_\d+$/,''), nx=tr.nextElementSibling;
+    while(nx && !nx.querySelector('input[name^="'+name+'_"]')) nx=nx.nextElementSibling;
+    if(!nx){ nx=addRow(); } var t=nx.querySelector('input[name^="'+name+'_"]'); if(t) t.focus(); });
+})();
+/* ---- 3.0 Nov: Apply to all / Reset first saves what was just typed in the table, so no typed PBT or mark is lost ---- */
+(function(){ var adj=document.querySelector('form.adjust-box'); if(!adj) return;
+  adj.addEventListener('submit',function(e){
+    if(adj.__go||!window.__autosaveFlush) return;
+    e.preventDefault(); var b=e.submitter;
+    function go(){ window.__dirty=false; adj.__go=true;
+      if(b){ var h=document.createElement('input'); h.type='hidden'; h.name=b.name; h.value=b.value; adj.appendChild(h); }
+      adj.submit(); }
+    var f3=document.getElementById('entry-form');
+    if(window.__dirty&&f3){ fetch(f3.action,{method:'POST',body:new FormData(f3),credentials:'same-origin',headers:{'X-Autosave':'1'}}).then(go,go); }
+    else window.__autosaveFlush().then(go,go);
+  });
+})();
+/* ---- automatic saving (v2.5): Tab 2 settings and Tab 3 marks are saved as you type ---- */
+(function(){
+  if(!{{ 'true' if editable else 'false' }}) return;
+  var f2=document.getElementById('fform'), f3=document.getElementById('entry-form');
+  var form=f2||f3; if(!form) return;
+  var st=document.createElement('div'); st.className='autosave-st'; st.textContent='Changes are saved automatically';
+  form.appendChild(st);
+  var timer=null, pending=false, running=null;
+  function send(){
+    timer=null; if(!pending) return Promise.resolve(); pending=false;
+    st.textContent='Saving…'; st.className='autosave-st busy';
+    running=fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin',headers:{'X-Autosave':'1'}})
+      .then(function(r){ var ct=r.headers.get('content-type')||''; if(!r.ok||ct.indexOf('json')<0) throw 0; return r.json(); })
+      .then(function(j){ var d=new Date(); st.textContent='✓ Saved automatically '+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); st.className='autosave-st ok';
+        if(f3&&!pending){ window.__dirty=false; var dd=document.getElementById('dirty'); if(dd) dd.style.display='none'; } })
+      .catch(function(){ st.textContent='Not saved yet — press the Save button'; st.className='autosave-st bad'; });
+    return running;
+  }
+  function later(){ pending=true; if(timer) clearTimeout(timer); timer=setTimeout(send, f2?1200:2500); }
+  form.addEventListener('input',later); form.addEventListener('change',later);
+  if(f3){ var tb=f3.querySelector('#grid tbody'); if(tb) new MutationObserver(function(){ if(window.__dirty) later(); }).observe(tb,{childList:true}); }
+  window.__autosaveFlush=function(){ if(timer){ clearTimeout(timer); return send(); } return running||Promise.resolve(); };
+  window.addEventListener('pagehide',function(){ if(pending&&navigator.sendBeacon){ /* last chance */
+    var fd=new FormData(form); fd.append('beacon','1'); navigator.sendBeacon(form.action+'?autosave=1',fd); pending=false; } });
+})();
+</script>
+{% endblock %}

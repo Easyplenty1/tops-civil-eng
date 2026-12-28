@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import 'macros.html' as m with context %}
+{% block title %}Confirm it is you · {{ app_name }}{% endblock %}
+{% block page %}
+<div class="auth">
+  <div class="auth-card">
+    <div class="auth-top">{{ m.crest() }}<h1>Confirm it is you</h1><p>First sign-in for <b>{{ matric }}</b></p></div>
+    <form class="auth-body" method="post">
+      {{ m.flashes() }}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p style="margin:0 0 .6rem">To stop anybody from opening another student's account, type <b>your full name</b> exactly as the department has it (surname and other names — any order).</p>
+      <div class="field"><label>Your full name</label><input type="text" name="full_name" autocomplete="off" required autofocus placeholder="e.g. ADEBAYO JOHN OLUWASEUN"></div>
+      <button class="btn green" type="submit">Confirm and sign in</button>
+      <p class="muted" style="font-size:.8rem;margin:.5rem 0 0">A wrong name denies the sign-in. After 3 wrong names the account is locked for 15 minutes and the HOD is told.</p>
+      <div class="auth-links"><a href="{{ url_for('login') }}">Back to sign in</a></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

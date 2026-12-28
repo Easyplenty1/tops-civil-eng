@@ -1,0 +1,16 @@
+{% extends "student_base.html" %}
+{% block content %}
+{% set hide_ad = true %}
+<div class="card-head"><h1>⚑ A problem with my result</h1><div class="spacer"></div><a class="btn ghost small" href="{{ url_for('student_home', tab='results') }}">← My results</a></div>
+<div class="card cp-course"><b>{{ sheet.course_code }}</b> {{ sheet.course_title }}<br>
+  <small class="muted">{{ sheet.level }} · {{ sem }} semester {{ ses }}</small>
+  <div class="cp-score">Your score: <b>{{ sc.total if sc.total is not none else 'ABS' }}</b>{% if sc.grade %} · Grade <b>{{ sc.grade }}</b>{% endif %}</div></div>
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <b>What is wrong?</b>
+  <div class="cp-why">{% for r in reasons %}<label class="chk"><input type="radio" name="why" value="{{ r }}" required> {{ r }}</label>{% endfor %}</div>
+  <label style="display:block;margin-top:.6rem"><b>Explain</b> <small class="muted">(what score you expected and why — e.g. "I wrote the test on 12 Oct and scored 15")</small>
+    <textarea name="detail" rows="4" maxlength="1500" style="width:100%;margin-top:.3rem"></textarea></label>
+  <p class="muted" style="font-size:.85rem">It goes to the lecturer who sent the result and to the HOD. Be polite and clear. You will get the reply under 🔔.</p>
+  <button class="btn green">Send</button>
+</form>
+{% endblock %}

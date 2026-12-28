@@ -1,0 +1,105 @@
+{% extends "student_base.html" %}
+{% set hide_ad = true %}
+{% block title %}{{ t.name }} · {{ t.code }}{% endblock %}
+{% block content %}{% if t.face %}<script src="{{ url_for('static', filename='faceapi/face-api.js') }}"></script>{% endif %}
+<div class="st-top"><b>{{ t.name }} · {{ t.code }}</b>{% if t.face %}<span class="st-camwrap"><video id="st-cam" autoplay playsinline muted></video><small id="st-camtag">…</small></span>{% endif %}<span id="st-timer">⏱ --:--</span></div>
+<div id="st-warn" class="st-warn" hidden></div>
+{% if x.warns %}<div class="flash warn">⚠ You already have {{ x.warns }} warning{{ 's' if x.warns != 1 }}. At warning {{ max_warn }} the test is submitted automatically.</div>{% endif %}
+<form id="st-form" class="no-draft" onsubmit="return false">
+{% for it in items %}{% set q = it.q %}{% set i = it.i %}
+<div class="card st-q"><div><b>{{ loop.index }}.</b> {% if q.t == 'gap' %}{% set parts = q.q.split('____') %}{{ parts[0] }}{% if parts|length > 1 %}<input class="st-gap" data-q="{{ i }}" value="{{ ans.get(i|string, '') }}" autocomplete="off">{{ parts[1:]|join('____') }}{% else %}<input class="st-gap" data-q="{{ i }}" value="{{ ans.get(i|string, '') }}" autocomplete="off">{% endif %}{% else %}{{ q.q }}{% endif %}
+  <small class="muted">({{ '%g'|format(q.marks) }} mark{{ 's' if q.marks != 1 }})</small></div>
+  {% if q.t == 'obj' %}{% for j, o in it.opts %}<label class="st-opt"><input type="radio" name="q{{ i }}" data-q="{{ i }}" value="{{ j }}" {{ 'checked' if ans.get(i|string) == j|string }}> {{ o }}</label>{% endfor %}
+  {% elif q.t == 'write' %}<textarea class="st-w" data-q="{{ i }}" rows="4">{{ ans.get(i|string, '') }}</textarea>{% endif %}
+</div>{% endfor %}
+<div class="st-foot"><small class="muted" id="st-info"></small><button type="button" class="btn green" id="st-submit">Submit</button></div>
+</form>
+<script>
+(function () {
+  var csrf = {{ csrf|tojson }}, saveUrl = {{ url_for('stu_test_save', tid=t.id)|tojson }}, leaveUrl = {{ url_for('stu_test_leave', tid=t.id)|tojson }},
+      done = {{ url_for('stu_test', tid=t.id)|tojson }}, left = {{ left }}, total = {{ items|length }}, dirty = false, sending = false;
+  function answers() {
+    var a = {};
+    document.querySelectorAll('#st-form [data-q]').forEach(function (e) {
+      if (e.type === 'radio') { if (e.checked) a[e.dataset.q] = e.value; } else if (e.value.trim()) a[e.dataset.q] = e.value;
+    });
+    return a;
+  }
+  function info(msg) { var n = Object.keys(answers()).length; document.getElementById('st-info').textContent = n + ' of ' + total + ' answered' + (msg ? ' · ' + msg : ''); }
+  function save(final) {
+    if (sending && !final) return; sending = true;
+    var f = new FormData(); f.append('csrf', csrf); f.append('answers', JSON.stringify(answers())); if (final) f.append('final', '1');
+    return fetch(saveUrl, {method: 'POST', body: f}).then(function (r) { return r.json(); }).then(function (d) {
+      sending = false; dirty = false; info('saved ✓'); if (d.done) location.href = done;
+    }).catch(function () { sending = false; info('not saved — check the Wi-Fi'); });
+  }
+  document.getElementById('st-form').addEventListener('input', function () { dirty = true; info('…'); });
+  document.getElementById('st-form').addEventListener('change', function () { dirty = true; save(); });
+  setInterval(function () { if (dirty) save(); }, 8000);
+  document.getElementById('st-submit').onclick = function () {
+    var n = Object.keys(answers()).length;
+    if (confirm((n < total ? 'You answered ' + n + ' of ' + total + '. ' : '') + 'Submit now? You cannot change it after.')) save(true);
+  };
+  // ---- v3.4 monitoring: leaving the page and the face check ----
+  var evUrl = {{ url_for('stu_test_event', tid=t.id)|tojson }}, strict = {{ 1 if t.strict else 0 }}, face = {{ 1 if t.face else 0 }},
+      maxw = {{ max_warn }}, lastEv = 0, away = false, blurT = null, finished = false;
+  function warnBox(d) {
+    var m = document.getElementById('st-warn');
+    if (d.done) {
+      m.innerHTML = '<div><h2>⛔ Test submitted</h2><p>' + (d.reason || 'Your test was submitted.') + '</p><a class="btn green" href="' + done + '">OK</a></div>';
+      m.hidden = false; finished = true; return;
+    }
+    var left = maxw - d.count;
+    m.innerHTML = '<div><h2>⚠ Warning ' + d.count + ' of ' + (maxw - 1) + '</h2><p>' + d.what + '</p><p><b>' +
+      (left === 1 ? 'FINAL WARNING: the next time your test will be submitted automatically.' : 'Do not do it again. At warning ' + maxw + ' the test is submitted automatically.') +
+      '</b></p><button class="btn green" type="button" onclick="document.getElementById(\'st-warn\').hidden=true">I understand</button></div>';
+    m.hidden = false;
+  }
+  function event(kind, snap) {
+    if (finished || Date.now() - lastEv < 3000) return; lastEv = Date.now();
+    var f = new FormData(); f.append('csrf', csrf); f.append('kind', kind); if (snap) f.append('snap', snap);
+    save(); return fetch(evUrl, {method: 'POST', body: f}).then(function (r) { return r.json(); }).then(function (d) { if (d.counted !== false) warnBox(d); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { away = true; }
+    else if (away) { away = false; event('hidden'); }
+  });
+  window.addEventListener('blur', function () {
+    if (!strict) return; clearTimeout(blurT);
+    blurT = setTimeout(function () { if (!document.hasFocus() && !document.hidden) event('blur'); }, 1500);
+  });
+  window.addEventListener('focus', function () { clearTimeout(blurT); });
+  if (face) (async function () {
+    var v = document.getElementById('st-cam'), c = document.createElement('canvas'), zero = 0, many = 0, cool = 0;
+    function snap() { c.width = 240; c.height = 180; c.getContext('2d').drawImage(v, 0, 0, 240, 180); return c.toDataURL('image/jpeg', 0.6); }
+    try {
+      var st = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: 320, height: 240}, audio: false});
+      v.srcObject = st; st.getVideoTracks()[0].addEventListener('ended', function () { event('camera'); });
+      try { await v.play(); } catch (e) {}
+      if (!v.videoWidth) await new Promise(function (r) { v.addEventListener('loadeddata', r, {once: true}); setTimeout(r, 4000); });
+      await faceapi.nets.tinyFaceDetector.loadFromUri({{ url_for('static', filename='faceapi')|tojson }});
+      var opt = new faceapi.TinyFaceDetectorOptions({inputSize: 224, scoreThreshold: 0.5});
+      (async function loop() {
+        if (finished) return;
+        if (!document.hidden && Date.now() > cool) {
+          var n = -1;
+          try { n = (await faceapi.detectAllFaces(v, opt)).length; } catch (e) { n = -1; }
+          if (n < 0) { setTimeout(loop, 2500); return; }
+          zero = n === 0 ? zero + 1 : 0; many = n > 1 ? many + 1 : 0;
+          document.getElementById('st-camtag').textContent = n === 1 ? '✅' : (n === 0 ? '⚠ no face' : '⚠ ' + n + ' faces');
+          if (zero >= 3) { zero = 0; cool = Date.now() + 20000; event('noface', snap()); }
+          if (many >= 2) { many = 0; cool = Date.now() + 20000; event('multiface', snap()); }
+        }
+        setTimeout(loop, 2500);
+      })();
+    } catch (e) { event('camera'); }
+  })();
+  function tick() {
+    var t = document.getElementById('st-timer'); t.textContent = '⏱ ' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+    t.classList.toggle('low', left <= 60);
+    if (left <= 0) { save(true); return; } left--; setTimeout(tick, 1000);
+  }
+  info(); tick();
+})();
+</script>
+{% endblock %}

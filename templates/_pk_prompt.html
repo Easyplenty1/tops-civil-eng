@@ -1,0 +1,18 @@
+{# 3.0 Nov: after a password sign-in, offer fingerprint / face when this device has none for this address #}
+{% set pp = pk_prompt() %}{% if pp %}
+<div class="pk-prompt no-print">
+  <div class="pk-prompt-ic">👆</div>
+  <div class="pk-prompt-txt">
+    {% if pp.add %}<b>Your fingerprint / face is not set for this address yet.</b> Add it now and next time just touch the sensor or look at the camera.{% if pk_info().changed %} <span class="small">(The app's address changed on {{ pk_info().changed }}, so devices are added again.)</span>{% endif %}
+    {% else %}<b>Sign in with fingerprint / face?</b> It works on the secure address of the app: <b>{{ pp.go }}</b>{% endif %}
+    <p id="pk-prompt-out" hidden></p>
+  </div>
+  <div class="pk-prompt-btns">
+    {% if pp.add %}<button class="btn green" type="button" onclick="topsPasskeyAdd(this, document.getElementById('pk-prompt-out'))">👆 Add this device</button>
+    {% else %}<a class="btn green" href="{{ pp.go }}/login">Open it</a>{% endif %}
+    <form method="post" action="{{ url_for('pk_later') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ request.full_path }}"><button class="btn ghost" type="submit">Not now</button></form>
+  </div>
+</div>
+<script>window.TOPS_CSRF = {{ csrf|tojson }};</script>
+<script src="{{ url_for('static', filename='passkey.js', v=asset_v) }}" defer></script>
+{% endif %}

@@ -1,0 +1,7 @@
+{% extends "student_base.html" %}
+{% block content %}
+<div class="card-head"><h1>⚑ My complaints</h1><div class="spacer"></div><a class="btn ghost small" href="{{ url_for('student_home', tab='results') }}">← My results</a></div>
+<div class="card">{% for c in rows %}<a class="cp-row" href="{{ url_for('stu_complain_view', cid=c.id) }}"><b>{{ c.code }}</b> <span class="muted">{{ c.semester }} {{ c.session }}</span>
+  <span class="cp-st {{ c.status }}">{{ ST[c.status] }}</span><small>{{ c.reason }}</small></a>
+  {% else %}<p class="muted" style="margin:0">No complaints. If a score in My results looks wrong, press ⚑ beside it.</p>{% endfor %}</div>
+{% endblock %}

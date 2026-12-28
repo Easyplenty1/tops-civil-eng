@@ -1,0 +1,11 @@
+{% extends base %}
+{% block content %}
+<div class="card-head"><h1>🔔 Notifications</h1><div class="spacer"></div>
+  {% if rows %}<form method="post" action="{{ url_for('notes_clear') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn small ghost" onclick="return confirm('Clear all your notifications?')">🗑 Clear all</button></form>{% endif %}</div>
+<div class="card nt-list">
+  {% for n in rows %}<a class="nt {{ 'new' if not n.seen }}" href="{{ url_for('note_go', nid=n.id) }}">
+    <span class="nt-ic">{{ n.icon }}</span><span class="nt-tx">{{ n.text }}<small>{{ n.at[:16] }}</small></span>{% if not n.seen %}<span class="nt-dot"></span>{% endif %}</a>
+  {% else %}<p class="muted" style="margin:0">No notifications yet. When something concerns you — a result sent, a comment, a test, a reply — it shows here.</p>{% endfor %}
+</div>
+{% endblock %}

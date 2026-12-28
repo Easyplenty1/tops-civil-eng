@@ -1,0 +1,6 @@
+{% macro crest(cls='') %}{% if has_logo %}<img class="{{ cls }}" src="{{ url_for('logo', v=logo_v()) }}" alt="Logo">{% else %}<span class="crest {{ cls }}">TOPS</span>{% endif %}{% endmacro %}
+{% macro flashes() %}
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ cat if cat in ('ok','error','warn') else 'ok' }}">{{ msg }}</div>
+  {% endfor %}
+{% endmacro %}

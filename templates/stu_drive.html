@@ -1,0 +1,8 @@
+{% extends "student_base.html" %}
+{% block title %}My Google Drive · Student Portal{% endblock %}
+{% block content %}
+<nav class="tabs"><a href="{{ url_for('student_home') }}">← My dashboard</a><a class="on">☁ My Google Drive</a></nav>
+<h1 style="margin-top:.8rem">☁ My Google Drive</h1>
+{% set intro %}<p class="small muted" style="margin:.6rem 0 0">A backup has your details, passport, documents and released results (PDF, Word and Excel). If anything is lost here, press Restore.</p>{% endset %}
+{% include "_drive_body.html" %}
+{% endblock %}
