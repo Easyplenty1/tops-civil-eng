@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block page %}
 <header class="topbar">
-  <a class="brand" href="{{ url_for('student_home') }}">{{ m.crest() }}<div><b>Student Portal</b><span>{{ inst }}</span></div></a>
+  <a class="brand" href="{{ url_for('student_home') }}">{{ m.crest() }}<div><b>Student Portal</b><span>{{ inst }}</span></div></a>{% include "_netbadge.html" %}
   <div class="spacer"></div>
   {% if s %}<div class="who"><b>{{ s.name }}</b>{{ s.matric }}</div>
   {% if feat('notes') %}{% set b = bell() %}<a class="chat-ind bell {{ 'has' if b.n }}" href="{{ url_for('stu_notes') }}" title="Notifications">🔔{% if b.n %}<span>{{ b.n }}</span>{% endif %}</a>{% endif %}

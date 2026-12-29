@@ -8,6 +8,7 @@
       {{ m.crest() }}
       <h1>{{ inst }}</h1>
       <p>{{ dept }}: Result Web</p>
+      <p style="margin:.3rem 0 0">{% include "_netbadge.html" %}</p>
     </div>
     {% with ads = ads_for('login'), closable = False %}{% include "_ad_ticker.html" %}{% endwith %}
     <form class="auth-body" method="post" id="login-form">

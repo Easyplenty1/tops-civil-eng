@@ -422,12 +422,23 @@ def register(A):
     def google_login_start():
         if not on:
             return redirect(url_for("login"))
+        if request.args.get("app") == "1":
+            session["from_app"] = 1                          # started from the phone app: come back to it after
         st = secrets.token_urlsafe(16)
         session["g_state"] = {"s": st, "kind": "login"}
         return redirect(auth_link(st, SCOPE_LOGIN, request))
 
     @app.route("/oauth/google/callback")
     def google_callback():
+        from_app = session.get("from_app")
+        resp = _google_callback()
+        if from_app and getattr(resp, "status_code", 200) in (301, 302, 303):
+            who, _x = who_now()
+            if who:                                          # done in the phone's browser: back to the TOPS app
+                return app_back(who, resp.headers.get("Location") or "/")
+        return resp
+
+    def _google_callback():
         want = session.pop("g_state", None) or {}
         if not want or request.args.get("state") != want.get("s"):
             flash("That Google sign in expired. Try again.", "warn")
@@ -447,14 +458,21 @@ def register(A):
                 flash(f"No account here is linked to {email}. Sign in with your username (or matric number) and"
                       " password once, then link your Gmail on the Google Drive page.", "warn")
                 return redirect(url_for("login"))
+            fa = session.get("from_app")
             if r["who"].startswith("u:"):
                 u = db().execute("SELECT * FROM users WHERE id=? AND COALESCE(status,'active') NOT IN ('pending','removed')",
                                  (int(r["who"][2:]),)).fetchone()
                 if not u:
                     flash("That account is not active.", "error")
                     return redirect(url_for("login"))
-                return A.staff_sign_in(u, "", "Google sign in")
-            return A.student_sign_in(r["who"][2:])
+                out = A.staff_sign_in(u, "", "Google sign in")
+                if fa:
+                    session["from_app"] = 1
+                return out
+            out = A.student_sign_in(r["who"][2:])
+            if fa:
+                session["from_app"] = 1
+            return out
         who = want.get("who")
         now_who, _x = who_now()
         if not who or who != now_who:
@@ -591,6 +609,81 @@ def register(A):
                     pass
     if on:
         threading.Thread(target=daily_loop, daemon=True, name="drive-daily").start()
+
+    # ------------------------------------------------- the phone app: Google steps in the phone's browser ----
+    # Google does not allow its sign in inside an app's own web window. The TOPS phone app therefore opens these
+    # steps in the phone's browser with a one time handover (2 minutes, used once), and comes back the same way.
+    HAND = {}
+
+    def hand_new(who, nxt):
+        for k in [k for k, v in HAND.items() if v["exp"] < time.time()]:
+            HAND.pop(k, None)
+        t = secrets.token_urlsafe(24)
+        HAND[t] = {"who": who, "next": nxt, "exp": time.time() + 120, "dept": A.current_dept()}
+        return t
+
+    def sign_in_as(who, nxt):
+        if who.startswith("u:"):
+            u = db().execute("SELECT * FROM users WHERE id=? AND COALESCE(status,'active') NOT IN ('pending','removed')",
+                             (int(who[2:]),)).fetchone()
+            if not u:
+                return None
+            A.staff_sign_in(u, nxt, "phone app handover")
+        else:
+            A.student_sign_in(who[2:])
+        return redirect(nxt)
+
+    def app_back(who, nxt):
+        t = hand_new(who, nxt if nxt.startswith("/") else "/")
+        link = f"intent://open?t={t}#Intent;scheme=topsciv;package=ng.edu.tops.results;end"
+        session.pop("from_app", None)
+        return ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>Done</title>"
+                "<style>body{font-family:system-ui,Arial;max-width:520px;margin:3rem auto;padding:0 1rem;text-align:center;color:#173}"
+                "a{display:inline-block;background:#1d7a46;color:#fff;padding:.9rem 1.4rem;border-radius:10px;text-decoration:none;"
+                "font-size:1.1rem}</style><h2>✔ Done</h2><p>Go back to the TOPS app.</p>"
+                f"<p><a href='{link}'>Open the TOPS app</a></p><script>setTimeout(function(){{location.href='{link}'}},600)</script>")
+
+    @app.route("/app/handoff/new")
+    def app_handoff_new():
+        """In the phone app: a Google step is needed -> open it in the phone's browser."""
+        who, _x = who_now()
+        nxt = request.args.get("next", "/drive/link")
+        if not nxt.startswith("/") or nxt.startswith("//"):
+            nxt = "/"
+        if not who:
+            return redirect(url_for("login"))
+        t = hand_new(who, nxt)
+        return redirect("topsciv://browser?u=" + requests.utils.quote(public_url(request) + "/app/handoff/" + t, safe=""))
+
+    @app.route("/app/handoff/<t>")
+    def app_handoff(t):
+        h = HAND.pop(t, None)
+        if not h or h["exp"] < time.time():
+            flash("That link expired. Try again from the TOPS app.", "warn")
+            return redirect(url_for("login"))
+        with A.use_dept(h["dept"]):
+            out = sign_in_as(h["who"], h["next"])
+        if out is None:
+            return redirect(url_for("login"))
+        if request.args.get("in_app") != "1" and h["next"] in ("/drive/link", "/s/drive"):
+            session["from_app"] = 1
+        if h["next"] == "/s/drive" and h["who"].startswith("s:"):
+            return redirect(url_for("drive_link"))
+        return out
+
+    @app.route("/app/version")
+    def app_version():
+        """What the phone app and the PC app check for updates (static/app/version.json)."""
+        p = os.path.join(app.static_folder, "app", "version.json")
+        try:
+            with open(p, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            data = {}
+        r = jsonify(data)
+        r.headers["Cache-Control"] = "no-store"
+        r.headers["Access-Control-Allow-Origin"] = "*"
+        return r
 
     # ------------------------------------------------------------ the online server (Admin) ----
     def admin_only():

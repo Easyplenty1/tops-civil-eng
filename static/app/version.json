@@ -1,0 +1,24 @@
+{
+  "android": {
+    "version": "3.0",
+    "code": 22,
+    "must": false,
+    "url": "https://tops-civil-eng.onrender.com/static/app/TOPS_CIVIL_ENG.apk",
+    "news": [
+      "The full department app online: results, timetable, curriculum, lesson notes, online class, attendance and tests",
+      "Unlock with fingerprint, face or the phone PIN",
+      "Your work saved to your own Google Drive",
+      "Sign in with Google"
+    ]
+  },
+  "pc": {
+    "version": "3.0",
+    "must": false,
+    "url": "https://github.com/Easyplenty1/tops-civil-eng/releases/latest",
+    "news": [
+      "Opens the online app by itself when there is internet",
+      "Uses this PC's own copy when there is no internet",
+      "A badge on every page shows Online or This PC"
+    ]
+  }
+}
