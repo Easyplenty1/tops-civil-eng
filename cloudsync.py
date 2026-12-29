@@ -299,6 +299,41 @@ class ServerData:
                 self.last_error = str(exc)[:300]
             return sent
 
+    def adopt_late_saves(self):
+        """During an update the old server saves its last changes AFTER this one has started. For the first minutes,
+        take any newer file from Drive that this server has not changed itself."""
+        if not self.ready or not self.folder:
+            return 0
+        n = 0
+        with self.lock:
+            for f in self.drive.children(self.folder):
+                rel = f["name"]
+                r = self.remote.get(rel)
+                if f.get("mimeType") == FOLDER or ".." in rel.split("/") or not f.get("md5Checksum"):
+                    continue
+                if r and r["md5"] == f["md5Checksum"]:
+                    continue
+                if r and self.sig.get(rel) != self._sig(rel):
+                    continue                                   # changed here too: keep ours
+                p = os.path.join(self.dir, *rel.split("/"))
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                data = self.drive.get(f["id"])
+                tmp = p + ".part"
+                with open(tmp, "wb") as fh:
+                    fh.write(data)
+                if rel.endswith(".db"):
+                    try:                                       # apply waiting changes, then nothing is left aside
+                        con = sqlite3.connect(p, timeout=10)
+                        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                        con.close()
+                    except sqlite3.Error:
+                        pass
+                os.replace(tmp, p)
+                self.remote[rel] = {"id": f["id"], "md5": f["md5Checksum"]}
+                self.sig[rel] = self._sig(rel)
+                n += 1
+        return n
+
     def daily(self, make_zip):
         """One full dated copy a day in "Daily backups" (newest 14 kept)."""
         day = time.strftime("%Y-%m-%d")
@@ -324,10 +359,16 @@ class ServerData:
 
     def loop(self, make_zip=None, every=10, quiet=20, most=90):
         """Watch the data folder: save to Drive 20 s after the last change (at most 90 s apart while busy)."""
+        started = time.time()
+
         def run():
             while True:
                 time.sleep(every)
                 try:
+                    if time.time() - started < 300:          # the first 5 minutes after an update
+                        got = self.adopt_late_saves()
+                        if got:
+                            print(f"  took {got} newer file(s) saved by the old server", flush=True)
                     if self.changed():
                         if not self.last_change:
                             self.last_change = time.time()
