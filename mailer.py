@@ -54,8 +54,18 @@ def gput(key, value):
     con.close()
 
 
+def google_on():
+    """3.0 Online: emails go through Gmail over the web (Google link), because the online server cannot use the
+    normal email ports (Render's free plan blocks them)."""
+    return bool(gset("mail_google_token"))
+
+
+def sender():
+    return (gset("mail_google_email") if google_on() else "") or gset("mail_user")
+
+
 def configured():
-    return bool(gset("mail_user") and gset("mail_pass"))
+    return google_on() or bool(gset("mail_user") and gset("mail_pass"))
 
 
 def out_dir():
@@ -96,7 +106,7 @@ def queue(to_addr, subject, body, files=(), kind="", who="", dept=None):
 def _message(row):
     msg = EmailMessage()
     name = gset("mail_name") or "TOPS Result Web"
-    msg["From"] = f"{name} <{gset('mail_user')}>"
+    msg["From"] = f"{name} <{sender()}>"
     msg["To"] = row["to_addr"]
     msg["Subject"] = row["subject"]
     msg.set_content(row["body"] or "")
@@ -138,6 +148,37 @@ def send_waiting(limit=20):
         return _send_waiting(limit)
 
 
+class _GmailApi:
+    """Sends like an SMTP connection, but through the Gmail web API (port 443, open on every host)."""
+
+    def __init__(self):
+        import cloudsync
+        self.d = cloudsync.Drive(gset("mail_google_token"))
+        self.d.token()                                         # fails here if the link is no longer valid
+
+    def send_message(self, msg):
+        import requests
+        r = requests.post("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send",
+                          params={"uploadType": "media"}, data=msg.as_bytes(), timeout=120,
+                          headers={"Authorization": "Bearer " + self.d.token(), "Content-Type": "message/rfc822"})
+        if r.status_code == 400 and "Invalid To" in r.text:
+            raise smtplib.SMTPRecipientsRefused({})
+        if r.status_code >= 400:
+            raise OSError(f"Gmail said {r.status_code}: {r.text[:200]}")
+
+    def quit(self):
+        pass
+
+
+def _connect():
+    if google_on():
+        try:
+            return _GmailApi()
+        except Exception as exc:                               # noqa: BLE001
+            raise smtplib.SMTPAuthenticationError(401, str(exc)) from exc
+    return _smtp()
+
+
 def _send_waiting(limit):
     if not configured():
         return 0, "The Admin has not set up the email account yet."
@@ -149,9 +190,11 @@ def _send_waiting(limit):
     sent, err = 0, ""
     STATE["last_try"] = time.time()
     try:
-        s = _smtp()
+        s = _connect()
     except smtplib.SMTPAuthenticationError:
-        err = ("The email account refused the password. For Gmail use an App password (Google Account, Security,"
+        err = ("Google no longer accepts the email link. On the Email page press Send email with my Gmail again."
+               if google_on() else
+               "The email account refused the password. For Gmail use an App password (Google Account, Security,"
                " 2-Step Verification, App passwords).")
         STATE["online"] = True
     except (OSError, smtplib.SMTPException) as exc:
@@ -513,6 +556,10 @@ def register(A):
             elif act == "send":
                 sent, err = send_waiting(50)
                 flash(f"{sent} email(s) sent." if not err else f"{sent} sent. {err}", "ok" if not err else "warn")
+            elif act == "google_off":
+                gput("mail_google_token", "")
+                gput("mail_google_email", "")
+                flash("Email through Google is off.", "ok")
             elif act in ("retry", "delete"):
                 c = depts.raw(depts.MAIN)
                 mid = int(f.get("id") or 0)
@@ -538,6 +585,7 @@ def register(A):
         cfg["port"] = cfg["port"] or "587"
         cfg["backup"] = gset("mail_backup", "1") == "1"
         cfg["has_pass"] = bool(gset("mail_pass"))
+        cfg["google"] = gset("mail_google_email") if google_on() else ""
         return render_template("mail_setup.html", cfg=cfg, rows=rows, waiting=waiting, state=STATE,
                                targets=backup_targets())
 

@@ -1,7 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>📧 Email</h1>
-<p class="muted">The app stays on this PC (no web hosting). It sends emails through one email account, whenever this PC has internet. Without internet the emails wait below and go out by themselves when the internet comes back.</p>
+<p class="muted">The app sends emails (recovery codes, results, backups) through one Gmail account. Without internet the emails wait below and go out by themselves when the internet comes back.</p>
+{% if is_online() or gdrive_on() %}
+<div class="card" style="border-left:5px solid #1d7a46">
+  <h2 style="margin-top:0">Send email with Gmail through Google</h2>
+  {% if cfg.google %}
+  <p style="margin-top:0">✔ Emails go out from <b>{{ cfg.google }}</b> through Google. No App password is needed.</p>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap"><a class="btn small ghost" href="{{ url_for('mail_google_link') }}">Change the Gmail</a>
+  <form method="post" onsubmit="return confirm('Stop sending through Google?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="google_off"><button class="btn small ghost">Turn off</button></form></div>
+  {% else %}
+  <p style="margin-top:0">{% if is_online() %}<b>The online app cannot use the App password</b> (its host blocks the normal email ports). Use this instead: {% endif %}sign in with the department Gmail and allow <b>Send email on your behalf</b>.</p>
+  <p class="small muted">Google will show <b>Google hasn't verified this app</b> once: press <b>Advanced</b>, then <b>Go to tops-civil-eng.onrender.com</b>, then <b>Continue</b>. Only the person who looks after the app does this, once.</p>
+  <a class="btn green" href="{{ url_for('mail_google_link') }}">📧 Send email with my Gmail (Google)</a>
+  {% endif %}
+</div>
+{% endif %}
 <div class="grid g2">
 <form class="card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="save">
   <h2>The app's email account</h2>

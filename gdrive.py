@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS drive_links (
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 SCOPE_DRIVE = "openid email https://www.googleapis.com/auth/drive.file"
 SCOPE_LOGIN = "openid email"
+SCOPE_MAIL = "openid email https://www.googleapis.com/auth/gmail.send"
 KEEP_BACKUPS = 30
 
 
@@ -56,7 +57,7 @@ def auth_link(state, scope, req=None, hint=""):
     cid, _ = CS.client()
     p = {"client_id": cid, "redirect_uri": redirect_uri(req), "response_type": "code", "scope": scope,
          "state": state, "include_granted_scopes": "true"}
-    if scope == SCOPE_DRIVE:
+    if scope in (SCOPE_DRIVE, SCOPE_MAIL):
         p.update(access_type="offline", prompt="consent")
     else:
         p.update(prompt="select_account")
@@ -418,6 +419,18 @@ def register(A):
         session["g_state"] = {"s": st, "kind": "link", "who": who}
         return redirect(auth_link(st, SCOPE_DRIVE, request))
 
+    @app.route("/email-setup/google")
+    @A.login_required
+    def mail_google_link():
+        """Admin: send the app's emails with this Gmail through Google (no App password)."""
+        admin_only()
+        if not on:
+            flash("Sending through Google works on the online app. On the PC use the App password.", "warn")
+            return redirect(url_for("mail_setup"))
+        st = secrets.token_urlsafe(16)
+        session["g_state"] = {"s": st, "kind": "mail"}
+        return redirect(auth_link(st, SCOPE_MAIL, request))
+
     @app.route("/oauth/google/start")
     def google_login_start():
         if not on:
@@ -452,6 +465,22 @@ def register(A):
             flash(str(exc), "error")
             return redirect(url_for("login"))
         ensure()
+        if want.get("kind") == "mail":
+            u = A.current_user()
+            if not u or u["role"] != "admin":
+                return redirect(url_for("login"))
+            if not rt:
+                flash("Google did not give lasting access. Press Send email with my Gmail again and allow it.", "error")
+                return redirect(url_for("mail_setup"))
+            import mailer
+            mailer.gput("mail_google_token", rt)
+            mailer.gput("mail_google_email", email)
+            A.log("email through Google", None, email)
+            db().commit()
+            sent, err = mailer.send_waiting(50)
+            flash(f"✔ Emails now go out from {email} through Google." + (f" {sent} waiting email(s) sent." if sent else "")
+                  + (f" {err}" if err else ""), "ok" if not err else "warn")
+            return redirect(url_for("mail_setup"))
         if want.get("kind") == "login":
             r = db().execute("SELECT who FROM drive_links WHERE LOWER(email)=? ORDER BY linked_at DESC", (email,)).fetchone()
             if not r:
