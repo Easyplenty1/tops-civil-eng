@@ -16,7 +16,8 @@
     fd.append('csrf', window.TOPS_CSRF || '');
     for (var k in fields) fd.append(k, fields[k]);
     return fetch(url, {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}})
-      .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'The app did not answer (' + r.status + ').'}; }); });
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'The app did not answer (' + r.status + '). Refresh the page and try again.'}; }); })
+      .then(function (j) { if (j && j.stale) setTimeout(function () { location.reload(); }, 1500); return j; });
   }
   function supported() {
     return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);

@@ -39,6 +39,11 @@
       {% endif %}
       <div class="auth-links"><a href="{{ url_for('login') }}">Back to sign in</a></div>
     </form>
+    {% if gdrive_on() %}<div class="auth-body" style="padding-top:0">
+      <div class="pk-or"><span>or</span></div>
+      <a class="btn pk-btn" href="{{ url_for('google_login_start') }}" style="width:100%">🇬 Sign in with Google</a>
+      <p class="small muted" style="margin:.3rem 0 0;text-align:center">For staff and students who have linked their Gmail on the My Google Drive page. Then change your password in My account.</p>
+    </div>{% endif %}
     <div class="powered login-pw no-print">Powered by <b>Engr. Isiaka Adigun.H</b> · <span>Easyplenty</span></div>
   </div>
 </div>

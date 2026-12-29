@@ -565,6 +565,9 @@ def _csrf_protect():
     if request.method == "POST" and not request.path.startswith("/api/m/"):   # 3.0 Dec: the phone app uses a token
         token = request.form.get("csrf")
         if not token or token != session.get("csrf"):
+            if request.path.startswith("/passkey/"):      # 3.0 Online: page open while the app restarted
+                return jsonify({"ok": False, "stale": True,
+                                "error": "The page was open too long. It is refreshing: press the fingerprint again."}), 200
             abort(400, "Your form expired. Go back, refresh the page and try again.")
 
 
