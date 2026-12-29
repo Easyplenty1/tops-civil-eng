@@ -12,9 +12,17 @@
     <button class="btn green">Change password</button>
   </form>
 
+  {% set pk_keys = pk_my_keys() %}
+  <div class="card rec-card" id="recovery">
+    <h2 style="margin-top:0">🛡 Sign in and recovery</h2>
+    <p class="small muted" style="margin-top:0">Press a line to open it.</p>
+    <details data-for="fingerprint"><summary>🫆 Fingerprint / face <span class="rec-st">{{ ('✔ ' ~ pk_keys|length ~ ' device(s)') if pk_keys else 'Add this device' }}</span></summary>
+      {% include '_passkeys.html' %}</details>
+    <details data-for="email"><summary>📧 My email <span class="rec-st">{{ ('✔ ' ~ me.email) if (me.email and me.email_ok) else 'Add' }}</span></summary>
+      {% include '_mail_account.html' %}</details>
+    <details data-for="sec" {{ 'open' if sec_preset(me) or not me.sec_q }}><summary>🔐 Security question <span class="rec-st">{{ '✔ set' if me.sec_q and not sec_preset(me) else 'Set it' }}</span></summary>
   <form class="card sec-card" method="post" id="sec">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="what" value="security">
-    <h2>🔐 Security question</h2>
     {% if sec_preset(me) %}<p class="flash warn" style="margin-top:0">⚠ Your security question is still the one the app set at install (<b>{{ me.sec_q }}</b>, answer <b>Aduke</b>). Set your own now.</p>{% endif %}
     {% if me.sec_q %}<p class="muted" style="margin-top:0">Yours now: <b>{{ me.sec_q }}</b> — change it below if you wish.</p>
     {% else %}<p class="flash warn" style="margin-top:0">Set it now — it lets you reset your password yourself if you forget it.</p>{% endif %}
@@ -23,8 +31,15 @@
     <button class="btn green">Save security question</button>
   </form>
 
-  {% include '_passkeys.html' %}
-  {% include '_mail_account.html' %}
+    </details>
+  </div>
+  <style>
+  .rec-card details{border-top:1px solid #e3ebe6;padding:.55rem 0}.rec-card summary{cursor:pointer;font-weight:600;list-style-position:inside}
+  .rec-card .rec-st{float:right;font-weight:400;font-size:.85rem;color:#4c6b58}
+  .rec-card details .card{border:0 !important;box-shadow:none !important;padding:.5rem 0 0 !important;margin:0 !important;background:transparent !important}
+  .rec-card details .card > h2:first-child{display:none}
+  </style>
+  <script>(function(){var h=(location.hash||'').slice(1);if(!h)return;document.querySelectorAll('.rec-card details').forEach(function(d){if(d.dataset.for===h||d.querySelector('#'+CSS.escape(h)))d.open=true;});})();</script>
   {% include '_ai_key.html' %}
 
   <div>
