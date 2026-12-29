@@ -661,3 +661,33 @@ def register(A):
     @app.route("/cloud/state")
     def cloud_state():
         return jsonify(CS.state() if (A.current_user() and A.current_user()["role"] == "admin") else {"on": bool(CS.SERVER)})
+
+
+def register_public(A):
+    """Privacy and terms pages (Google asks for them before people can sign in with Google)."""
+    from flask import render_template_string
+    app = A.app
+    page = ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><title>{{ t }}</title>"
+            "<style>body{font-family:system-ui,Arial;max-width:720px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#173}"
+            "h1{color:#1d7a46}</style><h1>{{ t }}</h1>{{ b|safe }}<p><a href='/login'>Back to the sign in page</a></p>")
+    privacy = """<p>TOPS Civil Engineering App is used by the Department of Civil Engineering, The Oke-Ogun Polytechnic, Saki.</p>
+<p><b>What Google access is used for.</b> When you link your Gmail, the app makes a folder called "TOPS Civil Engineering" in your
+own Google Drive and saves only your own work there: your backups, attendance records, test scores and result sheets.
+It uses the Google permission "drive.file", so it can see only the files it made itself and nothing else in your Drive.
+Your email address is used to let you sign in with Google.</p>
+<p><b>Where data is kept.</b> The department's records are kept in the Google Drive of the person who looks after the app,
+and on the devices that use the app. No other cloud storage or database is used. Data is not sold or shared with anyone.</p>
+<p><b>Removing access.</b> Press Unlink on the My Google Drive page, or remove "TOPS Civil Engineering App" at
+myaccount.google.com/permissions. What is already in your Drive stays yours.</p>
+<p>Questions: topscivilengapp@gmail.com</p>"""
+    terms = """<p>TOPS Civil Engineering App is for staff and students of the Department of Civil Engineering, The Oke-Ogun Polytechnic, Saki.
+Use it only with your own account, keep your password private, and use it only for department work.</p>
+<p>The app is provided as it is. The department may change or stop it at any time. Questions: topscivilengapp@gmail.com</p>"""
+
+    @app.route("/privacy")
+    def privacy_page():
+        return render_template_string(page, t="Privacy policy", b=privacy)
+
+    @app.route("/terms")
+    def terms_page():
+        return render_template_string(page, t="Terms of use", b=terms)

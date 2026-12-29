@@ -3455,6 +3455,7 @@ import mobile  # noqa: E402  (3.0 Dec: 📱 the phone app: offline work and the 
 mobile.register(sys.modules[__name__])
 import gdrive  # noqa: E402  (3.0 Online: each person's own Google Drive, Sign in with Google)
 gdrive.register(sys.modules[__name__])
+gdrive.register_public(sys.modules[__name__])
 import personal  # noqa: E402  (2.0 Personal edition: one Admin, nothing shared)
 personal.register(sys.modules[__name__])
 import netserve  # noqa: E402  (3.0 Nov: start at switch-on, tops.local, the PC's own hotspot, QR addresses)
