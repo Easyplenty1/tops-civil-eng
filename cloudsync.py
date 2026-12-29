@@ -20,7 +20,10 @@ import threading
 import time
 import zipfile
 
-import requests
+try:
+    import requests
+except ImportError:                       # the phone app without it: Google Drive is only for the online app
+    requests = None
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/drive/v3"
