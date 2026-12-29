@@ -101,15 +101,27 @@ def main():
         print("  ⚠ Could not reach Google Drive: the app will not start, so nothing is lost.", flush=True)
         sys.exit(1)
 
+    import faulthandler
+    faulthandler.dump_traceback_later(150, repeat=False)     # if the start ever hangs, the log shows where
+    print("  starting the app…", flush=True)
     import app as A                                          # the full app, on the data that came back
     import handover
     from werkzeug.middleware.proxy_fix import ProxyFix
+    print("  app loaded", flush=True)
     A.app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax", PREFERRED_URL_SCHEME="https")
     A.app.wsgi_app = ProxyFix(A.app.wsgi_app, x_for=1, x_proto=1, x_host=1)
-    import gdrive
-    gdrive.lock_default_passwords(A)
-    CS.SERVER.push()                                         # a fresh start: its first data goes to Drive at once
-    CS.SERVER.loop(make_zip=handover.make_zip)
+
+    def after_start():
+        try:
+            import gdrive
+            gdrive.lock_default_passwords(A)
+            CS.SERVER.push()                                 # a fresh start: its first data goes to Drive at once
+            print("  first save to Google Drive done", flush=True)
+        except Exception as exc:                             # noqa: BLE001
+            print("  after start:", exc, flush=True)
+        CS.SERVER.loop(make_zip=handover.make_zip)
+    import threading
+    threading.Thread(target=after_start, daemon=True).start()
 
     def bye(*_a):
         print("  Saving to Google Drive before stopping…", flush=True)
@@ -119,6 +131,8 @@ def main():
             os._exit(0)
     signal.signal(signal.SIGTERM, bye)
     signal.signal(signal.SIGINT, bye)
+    faulthandler.cancel_dump_traceback_later()
+    print(f"  serving on port {PORT}", flush=True)
     serve(A.app)
 
 
