@@ -9,7 +9,7 @@
 </header>
 <main class="main stu-main">
   {{ m.flashes() }}
-  {% include '_pk_prompt.html' %}
+  {% if in_phone_app() %}{% include '_app_fp.html' %}{% else %}{% include '_pk_prompt.html' %}{% endif %}
   {% set ad = None if hide_ad else ad_one('student') %}{% if ad %}
   <div class="ad-card"><div class="ad-pic">📢</div>
     <div class="ad-body"><h3>{{ ad.text }}</h3>

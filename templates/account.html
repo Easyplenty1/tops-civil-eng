@@ -16,7 +16,7 @@
   <div class="card rec-card" id="recovery">
     <h2 style="margin-top:0">🛡 Sign in and recovery</h2>
     <p class="small muted" style="margin-top:0">Press a line to open it.</p>
-    <details data-for="fingerprint"><summary>🫆 Fingerprint / face <span class="rec-st">{{ ('✔ ' ~ pk_keys|length ~ ' device(s)') if pk_keys else 'Add this device' }}</span></summary>
+    <details data-for="fingerprint"><summary>🫆 Fingerprint / face <span class="rec-st">{% set nd = pk_keys|length + app_devices()|length %}{{ ('✔ ' ~ nd ~ ' device(s)') if nd else 'Add this device' }}</span></summary>
       {% include '_passkeys.html' %}</details>
     <details data-for="email"><summary>📧 My email <span class="rec-st">{{ ('✔ ' ~ me.email) if (me.email and me.email_ok) else 'Add' }}</span></summary>
       {% include '_mail_account.html' %}</details>

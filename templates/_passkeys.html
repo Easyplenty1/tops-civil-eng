@@ -9,7 +9,11 @@
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ k.id }}">
         <button class="btn ghost small" type="submit">🗑 Remove</button></form></td></tr>{% endfor %}
   </tbody></table>{% else %}<p><b>No device registered yet.</b></p>{% endif %}
-  {% if pk.off %}<p class="flash warn">The Admin has turned fingerprint / face sign-in off.</p>
+  {% set ad = app_devices() %}{% if ad %}<p style="margin:.6rem 0 .2rem"><b>Phones (TOPS app)</b></p>
+  <table class="table pk-list"><tbody>{% for d in ad %}<tr><td>{{ d.device }}</td><td>added {{ (d.created_at or '')[:10] }}</td><td>last used {{ (d.last_used or 'not yet')[:16] }}</td>
+    <td><form method="post" action="{{ url_for('app_device_remove') }}" onsubmit="return confirm('Remove this phone? It will no longer sign in with fingerprint / face.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ d.id }}"><button class="btn ghost small">🗑 Remove</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if in_phone_app() %}<p class="small">{% if ad %}✔ This app signs you in with your fingerprint or face (🫆 on the sign in page).{% else %}In the TOPS app: sign in with your password and answer <b>Yes</b> when the app offers fingerprint or face.{% endif %}</p>
+  {% elif pk.off %}<p class="flash warn">The Admin has turned fingerprint / face sign-in off.</p>
   {% elif pk.here %}
     <div class="field"><label>Name of this device</label><input type="text" id="pk-device" maxlength="40" placeholder="e.g. My Tecno phone, Office laptop"></div>
     <button class="btn green" type="button" onclick="topsPasskeyAdd(this, document.getElementById('pk-out'))">👆 Add this device</button>

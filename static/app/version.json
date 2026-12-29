@@ -1,14 +1,14 @@
 {
   "android": {
-    "version": "3.0",
-    "code": 22,
+    "version": "3.1",
+    "code": 23,
     "must": false,
     "url": "https://tops-civil-eng.onrender.com/static/app/TOPS_CIVIL_ENG.apk",
     "news": [
-      "The full department app online: results, timetable, curriculum, lesson notes, online class, attendance and tests",
-      "Unlock with fingerprint, face or the phone PIN",
-      "Your work saved to your own Google Drive",
-      "Sign in with Google"
+      "Sign in with your fingerprint or face: press 🫆 on the sign in page",
+      "After one password sign in, the app offers fingerprint or face for next time",
+      "New simple sign in page: one box for staff and students",
+      "My account is tidier: Sign in and recovery in one card"
     ]
   },
   "pc": {

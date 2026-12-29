@@ -20,7 +20,8 @@
       {% set pk = pk_info() %}
       <div class="lg-go">
         <button class="btn green" type="submit">Sign in</button>
-        {% if not pk.off and not personal %}
+        {% if in_phone_app() %}<button class="btn lg-fp" type="button" title="Sign in with fingerprint or face" aria-label="Sign in with fingerprint or face" onclick="topsAppFp()">🫆</button>
+        {% elif not pk.off and not personal %}
         {% if pk.here %}<button class="btn lg-fp" type="button" title="Sign in with fingerprint or face" aria-label="Sign in with fingerprint or face" onclick="topsPasskeyLogin(this, document.getElementById('pk-out'))">🫆</button>
         {% elif pk.self %}<a class="btn lg-fp" href="{{ pk.self }}/login" title="Fingerprint or face sign in on this PC" aria-label="Fingerprint or face sign in">🫆</a>
         {% else %}<a class="btn lg-fp" href="{{ pk.domain or pk.local }}/login" title="Fingerprint or face sign in (secure address)" aria-label="Fingerprint or face sign in">🫆</a>{% endif %}
@@ -40,6 +41,27 @@
     .lg-fp{flex:0 0 3.2rem !important;width:3.2rem !important;max-width:3.2rem;margin:0 !important;font-size:1.45rem;padding:0 !important;display:flex;align-items:center;justify-content:center;border:2px solid #1d7a46;background:#fff;text-decoration:none}
     .lg-first{margin:.6rem 0 0;text-align:center}
     </style>
+    {% if in_phone_app() %}<script>
+    function topsAppFp() {
+      var out = document.getElementById('pk-out'), B = window.AndroidBridge;
+      function say(t) { out.hidden = false; out.textContent = t; }
+      if (!B || !B.hasDevice) { say('Update the TOPS app to use fingerprint or face.'); return; }
+      if (!B.hasDevice()) { say('Sign in with your password once. The app will then offer fingerprint or face for next time.'); return; }
+      say('Touch the sensor or look at the camera…');
+      B.unlockThen('topsAppFpGo');
+    }
+    function topsAppFpGo(token) {
+      var out = document.getElementById('pk-out');
+      if (!token) { out.textContent = 'Not unlocked. Press 🫆 again or use your password.'; return; }
+      var fd = new FormData(); fd.append('csrf', {{ csrf|tojson }}); fd.append('token', token);
+      fetch('/app/device/login', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.ok) { location.href = j.go || '/'; return; }
+          if (j.forget) window.AndroidBridge.clearDevice();
+          out.textContent = j.error || 'Not signed in.';
+        }).catch(function () { out.textContent = 'No connection. Try again.'; });
+    }
+    </script>{% endif %}
     <script>window.TOPS_CSRF = {{ csrf|tojson }};</script>
     <script src="{{ url_for('static', filename='passkey.js', v=asset_v) }}" defer></script>
     <div class="powered login-pw no-print">Powered by <b>Engr. Isiaka Adigun.H</b> · <span>Easyplenty</span></div>

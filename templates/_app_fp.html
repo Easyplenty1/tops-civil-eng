@@ -1,0 +1,29 @@
+{# 3.0 Online: fingerprint / face inside the TOPS phone app (the phone keeps a private sign in key) #}
+<div id="app-fp-offer" class="card" hidden style="border:2px solid #1d7a46;margin:.6rem 0">
+  <p style="margin:0 0 .5rem"><b>🫆 Use fingerprint or face next time?</b> This phone will sign you in with your fingerprint, face or phone PIN, without the password.</p>
+  <button class="btn green small" type="button" id="app-fp-yes">Yes, use it</button>
+  <button class="btn ghost small" type="button" id="app-fp-no">Not now</button>
+  <span id="app-fp-out" class="small"></span>
+</div>
+<script>
+(function () {
+  var B = window.AndroidBridge;
+  if (!B || !B.hasDevice || B.hasDevice()) return;
+  try { if (localStorage.getItem('tops_fp_no') === '1') return; } catch (e) {}
+  var box = document.getElementById('app-fp-offer'), out = document.getElementById('app-fp-out');
+  var main = document.querySelector('main') || document.body;
+  main.insertBefore(box, main.firstChild); box.hidden = false;
+  document.getElementById('app-fp-no').onclick = function () { try { localStorage.setItem('tops_fp_no', '1'); } catch (e) {} box.hidden = true; };
+  document.getElementById('app-fp-yes').onclick = function () {
+    var fd = new FormData(); fd.append('csrf', {{ csrf|tojson }});
+    out.textContent = ' Setting it up…';
+    fetch('/app/device/register', {method: 'POST', body: fd, credentials: 'same-origin'}).then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { out.textContent = ' ' + (j.error || 'Not done.'); return; }
+        B.saveDevice(j.token, j.name || '');
+        box.innerHTML = '<p style="margin:0">✔ Done. Next time press 🫆 on the sign in page.</p>';
+        setTimeout(function () { box.hidden = true; }, 4000);
+      }).catch(function () { out.textContent = ' No connection. Try again.'; });
+  };
+})();
+</script>

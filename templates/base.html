@@ -94,7 +94,7 @@
   {% endif %}
   <main class="main">
     {{ m.flashes() }}
-    {% if not personal %}{% include '_pk_prompt.html' %}{% endif %}
+    {% if not personal %}{% if in_phone_app() %}{% include '_app_fp.html' %}{% else %}{% include '_pk_prompt.html' %}{% endif %}{% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>
