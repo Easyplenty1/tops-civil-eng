@@ -72,6 +72,7 @@
 {% if not personal %}    {% if not is_guest %}<a href="{{ url_for('check') }}" class="{{ 'on' if ep=='check' }}"><span class="ic">?</span>Student result check</a>{% endif %}{% endif %}
     <div class="sec">Me</div>
     <a href="{{ url_for('account') }}" class="{{ 'on' if ep=='account' }}"><span class="ic">◉</span>My account</a>
+    {% if me.role in ('hod', 'admin') %}<a href="{{ url_for('nelfund_list') }}" class="{{ 'on' if ep=='nelfund_list' }}"><span class="ic">🏦</span>NELFUND list</a>{% endif %}
     {% if gdrive_on() or is_online() %}<a href="{{ url_for('drive_page') }}" class="{{ 'on' if ep=='drive_page' }}"><span class="ic">☁</span>My Google Drive</a>{% endif %}
     {% if not is_guest %}<a href="{{ url_for('backups_page') }}" class="{{ 'on' if ep in ('backups_page',) }}"><span class="ic">💾</span>Backup &amp; Restore</a>{% endif %}
     {% if me.role in ('admin','hod') %}

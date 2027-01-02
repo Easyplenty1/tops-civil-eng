@@ -1,0 +1,36 @@
+{% extends "student_base.html" %}
+{% block title %}NELFUND · Student Portal{% endblock %}
+{% block content %}
+<nav class="tabs"><a href="{{ url_for('student_home') }}">← My dashboard</a><a class="on">🏦 NELFUND</a></nav>
+<div class="card" style="margin-top:.8rem">
+  <h1 style="margin-top:0">🏦 NELFUND: submit your information</h1>
+  <p class="small muted" style="margin-top:0">For the Nigerian Education Loan Fund. Your department sends this list. Only the HOD and the person who looks after the app can see it.</p>
+  {% if mine.submitted_at and not again %}<p class="flash ok">✔ Submitted on {{ mine.submitted_at[:16] }}{% if mine.updated_at and mine.updated_at != mine.submitted_at %} (last corrected {{ mine.updated_at[:16] }}){% endif %}.{% if not locked %} You can still correct it.{% endif %}</p>{% endif %}
+  {% if locked %}<p class="flash warn">🔒 The list is locked. For a correction, see the HOD.</p>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label>Full name (from the Student Register)</label><input value="{{ name }} 🔒" disabled></div>
+    <div class="field"><label>Matric number</label><input value="{{ s.matric }} 🔒" disabled></div>
+    <div class="field"><label>Level</label><input value="{{ lv or 'Not known' }} 🔒" disabled>
+      <small class="muted">Wrong level? <a href="{{ url_for('stu_complain_new') }}">Ask for a correction</a></small></div>
+    <div class="field"><label for="nf-bank">Bank name</label>
+      <select id="nf-bank" name="bank" required {{ 'disabled' if locked }} onchange="document.getElementById('nf-other').hidden=this.value!=='Other (write it)'">
+        <option value="">Choose your bank</option>
+        {% set have = mine.bank or '' %}{% set known = have in banks %}
+        {% for b in banks %}<option {{ 'selected' if (have == b) or (have and not known and b == 'Other (write it)') }}>{{ b }}</option>{% endfor %}
+      </select>
+      <input id="nf-other" name="bank_other" placeholder="Write your bank's name" value="{{ mine.bank_other or (have if have and not known else '') }}" {{ '' if (have and not known) or mine.bank_other else 'hidden' }} style="margin-top:.4rem"></div>
+    <div class="field"><label for="nf-acct">Account number</label>
+      <input id="nf-acct" name="acct_no" inputmode="numeric" maxlength="10" pattern="\d{10}" required value="{{ mine.acct_no or '' }}" placeholder="10 digits" {{ 'disabled' if locked }}>
+      <small class="muted">10 digits (NUBAN)</small></div>
+    <div class="field"><label for="nf-name">Account name</label>
+      <input id="nf-name" name="acct_name" required value="{{ mine.acct_name or '' }}" placeholder="Exactly as the bank writes it" style="text-transform:uppercase" {{ 'disabled' if locked }}></div>
+    <div class="field"><label for="nf-phone">Phone number</label>
+      <input id="nf-phone" name="phone" inputmode="tel" required value="{{ mine.phone or '' }}" placeholder="e.g. 08031234567" {{ 'disabled' if locked }}></div>
+    <div class="field"><label for="nf-nin">NIN</label>
+      <input id="nf-nin" name="nin" inputmode="numeric" maxlength="11" pattern="\d{11}" required value="{{ mine.nin or '' }}" placeholder="11 digits" {{ 'disabled' if locked }}>
+      <small class="muted">11 digits (National Identification Number)</small></div>
+    {% if not locked %}<button class="btn green" style="width:100%">✔ {{ 'Save my correction' if mine.submitted_at else 'Submit my information' }}</button>{% endif %}
+  </form>
+</div>
+{% endblock %}

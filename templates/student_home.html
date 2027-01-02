@@ -14,6 +14,7 @@
   <a href="?tab=docs" class="{{ 'on' if tab=='docs' }}">📎 Documents ({{ docs|length }})</a>
   <a href="?tab=results" class="{{ 'on' if tab=='results' }}">📊 My results</a>
   {% if feat('live') %}<a href="{{ url_for('stu_live') }}">📍 Attendance &amp; ✍ Tests</a>{% endif %}
+  <a href="{{ url_for('stu_nelfund') }}">🏦 NELFUND</a>
   {% if gdrive_on() %}<a href="{{ url_for('stu_drive') }}">☁ My Google Drive</a>{% endif %}
   {% if feat('materials') or feat('assign') %}<a href="{{ url_for('stu_class') }}">📚 My courses</a>{% endif %}
   {% if feat('complaints') %}<a href="{{ url_for('stu_complain_list') }}">⚑ My complaints</a>{% endif %}

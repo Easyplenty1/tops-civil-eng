@@ -8,6 +8,16 @@ def _landscape(cols):
     return len(cols) > 8
 
 
+def _w(c):
+    """3.0 Online: room for long numbers and bank names (NELFUND list)."""
+    c = c.upper()
+    if c in ("ACCOUNT NAME", "BANK NAME", "BANK"):
+        return 3
+    if c in ("ACCOUNT NUMBER", "ACCOUNT NO", "NIN", "PHONE", "DATE SUBMITTED"):
+        return 2.2
+    return 1
+
+
 def to_pdf(title_lines, cols, rows, logo=None, landscape=None):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -39,7 +49,7 @@ def to_pdf(title_lines, cols, rows, logo=None, landscape=None):
     avail = size[0] - 2.4 * cm
     wide_cols = [i for i, c in enumerate(cols) if c.upper() in ("NAME", "FULL NAME", "REMARK", "REMARKS", "COURSE TITLE")]
     mid = [i for i, c in enumerate(cols) if "MATRIC" in c.upper()]
-    weight = [4 if i in wide_cols else (2.2 if i in mid else 1) for i in range(len(cols))]
+    weight = [4 if i in wide_cols else (2.2 if i in mid else _w(c)) for i, c in enumerate(cols)]
     unit = avail / sum(weight)
     widths = [unit * w for w in weight]
     data = [[Paragraph(escape(str(c)), TH) for c in cols]]

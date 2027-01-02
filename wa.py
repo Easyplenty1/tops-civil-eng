@@ -255,6 +255,11 @@ def register(A):
                 f"*Course allocation, {sem} semester {ses}*\n\nPlease find the course allocation attached. Each lecturer"
                 f" also sees his own courses in the app: {link}"))
             out["files"] = three("allocation_export", "Course allocation", session=ses, semester=sem)
+        elif k == "nelfund":
+            lv = a.get("level") or "all"
+            what = "all levels" if lv == "all" else lv
+            out.update(title="NELFUND list", text=(f"*NELFUND student information: {what}*\n\nPlease find the list attached."))
+            out["files"] = three("nelfund_export", f"NELFUND {what}", level=lv, cols=a.get("cols", ""))
         elif k == "timetable":
             out.update(title="Time table", text=(
                 f"*Time table, {sem} semester {ses}*\n\nPlease find the time table attached."))
@@ -387,6 +392,8 @@ def register(A):
         k = request.args.get("k") or "free"
         if k in ("res_start", "res_missing", "res_done", "sfr", "exam_due", "prac_tell", "prac_waiting", "prac_form",
                  "backup") and not editor():
+            abort(403)
+        if k == "nelfund" and not (A.current_user() and A.current_user()["role"] in ("hod", "admin")):
             abort(403)
         if k in ("allocation", "timetable", "projects", "notice", "request", "res_released") and not lead():
             abort(403)

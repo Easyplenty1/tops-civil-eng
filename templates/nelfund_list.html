@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🏦 NELFUND list</h1>
+<div class="card">
+  <div class="row" style="gap:.4rem;flex-wrap:wrap">
+    {% for lv in levels %}<a class="btn small {{ '' if level == lv else 'ghost' }}" href="{{ url_for('nelfund_list', level=lv) }}">{{ lv }} ({{ counts[lv] }})</a>{% endfor %}
+    <a class="btn small {{ '' if level == 'all' else 'ghost' }}" href="{{ url_for('nelfund_list', level='all') }}">All levels ({{ total }})</a>
+  </div>
+  <p style="margin:.8rem 0"><b>{{ rows|length }}</b> submitted · <b>{{ missing|length }}</b> not yet · {{ '🔒 locked' if locked else '🔓 open for corrections' }}</p>
+  <form method="post" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="level" value="{{ level }}">
+    <input type="hidden" name="act" value="{{ 'unlock' if locked else 'lock' }}">
+    <button class="btn small ghost" onclick="return confirm('{{ 'Open the list for corrections again?' if locked else 'Lock the list? Students can no longer change their information.' }}')">{{ '🔓 Open for corrections' if locked else '🔒 Lock this list' }}</button></form>
+</div>
+<div class="card" style="border:2px solid #1d7a46">
+  <h2 style="margin-top:0">☑ What goes into the file</h2>
+  <p class="small muted" style="margin-top:0">Always in: S/N, Matric No and Name. Tick the rest, then press Use these. The app remembers your choice.</p>
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="act" value="cols"><input type="hidden" name="level" value="{{ level }}">
+    <div class="row" style="gap:.5rem;flex-wrap:wrap">{% for k, h in allcols %}
+      <label class="btn small ghost" style="font-weight:600"><input type="checkbox" name="c_{{ k }}" {{ 'checked' if k in cols }}> {{ h }}</label>{% endfor %}
+      <button class="btn small green">Use these</button></div>
+  </form>
+  <p class="small" style="margin:.6rem 0">Quick choice:
+    <a href="{{ url_for('nelfund_list', level=level, quick='account') }}">Account details only</a> ·
+    <a href="{{ url_for('nelfund_list', level=level, quick='nin') }}">NIN only</a> ·
+    <a href="{{ url_for('nelfund_list', level=level, quick='all') }}">Everything</a></p>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap">
+    <a class="btn small" href="{{ url_for('nelfund_export', fmt='pdf', level=level, cols=colstr) }}">🖨 PDF</a>
+    <a class="btn small" href="{{ url_for('nelfund_export', fmt='docx', level=level, cols=colstr) }}">📄 Word</a>
+    <a class="btn small" href="{{ url_for('nelfund_export', fmt='xlsx', level=level, cols=colstr) }}">📊 Excel</a>
+    <a class="btn small wa-b" href="{{ url_for('wa_send', k='nelfund', level=level, cols=colstr) }}">WhatsApp (3 files)</a>
+  </div>
+</div>
+<div class="card">
+  <h2 style="margin-top:0">{{ 'All levels' if level == 'all' else level }} · {{ ses }} · what the file will show</h2>
+  {% if rows %}<div class="table-wrap"><table><thead><tr><th>S/N</th><th>Matric No</th><th>Name</th>{% for c in cols %}<th>{{ heads[c] }}</th>{% endfor %}</tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ loop.index }}</td><td>{{ r.matric }}</td><td>{{ r.name }}</td>{% for c in cols %}<td>{{ (r[c] or '')[:10] if c == 'submitted_at' else r[c] }}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">Nobody has submitted yet.</p>{% endif %}
+  <h3>Not yet submitted ({{ missing|length }})</h3>
+  {% if missing %}<p class="small">{% for m in missing %}{{ m.matric }} {{ m.name }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% else %}<p class="muted small">Everyone has submitted.</p>{% endif %}
+</div>
+<p class="small muted">Only the HOD and the person who looks after the app can see this page. Every download is kept in the activity log.</p>
+{% endblock %}
