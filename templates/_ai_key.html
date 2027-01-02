@@ -3,6 +3,7 @@
 <form class="card" method="post" action="{{ url_for('my_ai_key') }}" id="aikey">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>🔑 My own AI key</h2>
+  {% if me and me.role == 'admin' %}<p class="flash ok small" style="margin-top:0">You look after the app: the <b>department AI key</b> (used by everyone who has no key of their own) is added here: <a class="btn small green" href="{{ url_for('ai_setup') }}">🔑 Add the department AI key</a></p>{% endif %}
   {% if ak.has %}
     <p style="margin-top:0">{% if ak.ok_at %}✔ <b>Your {{ ak.name }} key works</b> (model {{ ak.model }}, tested {{ ak.ok_at[:16] }}). The AI uses it first, on this PC and on your phone.{% else %}⚠ <b>Your {{ ak.name }} key is saved but did not work:</b> {{ ak.error }}{% endif %}
     <br><small class="muted">Saved key: {{ ak.masked }} (only you can use it; nobody sees it)</small></p>

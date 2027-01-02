@@ -8,11 +8,11 @@
     ["Results", ["Load Saved Work", "Broadsheet", "Charts", "Detail Result Sheet", "Students", "New result sheet",
                  "Reports", "Success Failure Rate", "Results collation", "Student result check"]],
     ["Teaching", ["AI in class", "Lecture notes", "Live class", "Materials", "My classes", "Time Table", "Course curriculum"]],
-    ["Exams", ["Exam collation", "Exam Questions", "AI for questions", "Practical coverage"]],
+    ["Exams", ["Exam collation", "Exam Questions", "Practical coverage"]],
     ["Department", ["Course Allocation", "Project Supervision", "Project Topics", "Student complaints", "Student Register",
                     "NELFUND list", "WhatsApp", "Comments", "Phone app", "Departments"]],
     ["Me", ["My account", "My Google Drive", "Backup", "Fingerprint"]],
-    ["Management", ["Staff accounts", "Settings", "Activity log", "AI keys of the staff", "Email", "Network", "Features", "Adverts"]]
+    ["Management", ["AI key (department)", "Staff accounts", "Settings", "Activity log", "AI keys of the staff", "Email", "Network", "Features", "Adverts"]]
   ];
   var COLORS = ["#e6f4ea", "#e7effc", "#fff1dc", "#fde9e7", "#efe9fb", "#e3f4f4"];
   var links = Array.prototype.slice.call(nav.querySelectorAll("a[href]")).filter(function (a) { return a.querySelector(".ic"); });
@@ -34,7 +34,7 @@
   // ---------------------------------------------------------------- bottom bar ----
   var here = location.pathname;
   var home = find(["Dashboard"]), res = find(["Load Saved Work"]), add = find(["New result sheet"]),
-      ai = find(["Lecture notes", "AI in class", "AI for questions"]);
+      ai = find(["Lecture notes", "AI in class", "AI key (department)"]);
   var bar = document.createElement("div");
   bar.className = "m-bar";
   function item(a, ico, txt, cls) {
