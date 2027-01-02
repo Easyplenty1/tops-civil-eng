@@ -96,6 +96,7 @@
   <main class="main">
     {{ m.flashes() }}
     {% if not personal %}{% if in_phone_app() %}{% include '_app_fp.html' %}{% else %}{% include '_pk_prompt.html' %}{% endif %}{% endif %}
+    {% if me and request.endpoint == "dashboard" %}<div id="m-home" hidden></div>{% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>
@@ -176,5 +177,6 @@
 })();
 </script>{% endif %}
 {% block scripts %}{% endblock %}
+{% if me %}{% include "_mhome.html" %}{% endif %}
 </body>
 </html>

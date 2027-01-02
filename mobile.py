@@ -1529,7 +1529,8 @@ def register(A):
 
     @app.context_processor
     def _in_apk():
-        return {"in_apk": "TOPSApp" in (request.headers.get("User-Agent") or "")}
+        ua = request.headers.get("User-Agent") or ""
+        return {"in_apk": "TOPSApp" in ua and "TOPSApp/3." not in ua}   # the old offline app only (3.x is online)
 
     # ------------------------------------------------------------ AI through the PC ---
     @app.route("/api/m/ai", methods=["POST"])
