@@ -48,7 +48,11 @@ def register(A):
             if staff and getattr(A, "AUTO", None):
                 A.AUTO.later("logout")
             session.clear()
-            if request.headers.get("X-Requested-With") or request.accept_mimetypes.best == "application/json":
+            # the phone app's window sends X-Requested-With: its package name on every page, so only a real
+            # background request (fetch / XMLHttpRequest, or one that asks for JSON) gets the short JSON answer
+            xrw = (request.headers.get("X-Requested-With") or "").lower()
+            if xrw in ("xmlhttprequest", "fetch") or request.accept_mimetypes.best == "application/json" \
+                    or request.path.startswith("/api/"):
                 return jsonify({"signed_out": True}), 401
             flash("You were signed out because the app was not used for a while. Sign in again.", "warn")
             return redirect(url_for("login"))
