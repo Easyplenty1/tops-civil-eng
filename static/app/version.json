@@ -1,14 +1,13 @@
 {
   "android": {
-    "version": "3.1",
-    "code": 23,
+    "version": "3.2",
+    "code": 24,
     "must": false,
     "url": "https://tops-civil-eng.onrender.com/static/app/TOPS_CIVIL_ENG.apk",
     "news": [
-      "Sign in with your fingerprint or face: press 🫆 on the sign in page",
-      "After one password sign in, the app offers fingerprint or face for next time",
-      "New simple sign in page: one box for staff and students",
-      "My account is tidier: Sign in and recovery in one card"
+      "When a page cannot open (no data, or TOPS restarting after an update), the TOPS \"No connection\" screen shows instead of Android's error page",
+      "TOPS now tries again by itself every few seconds, so you do not need to close and reopen the app",
+      "Sign in with your fingerprint or face: press 🫆 on the sign in page"
     ]
   },
   "pc": {
